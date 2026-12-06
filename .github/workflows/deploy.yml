@@ -1,0 +1,29 @@
+name: Saytni yangilash
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Yangi faylning sha256 (birinchi 12 belgi)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Yangi versiyani olish va tekshirish
+        run: |
+          curl -sf "https://adilov-firdavs-default-rtdb.europe-west1.firebasedatabase.app/m/tmpdeploy7k3q9x2m5v8w4z1/html.json" -o tmp.json
+          python3 -c "import json;open('new.html','w',encoding='utf-8').write(json.load(open('tmp.json',encoding='utf-8')))"
+          got=$(sha256sum new.html | cut -c1-12)
+          echo "kutilgan=${{ inputs.sha }} kelgan=$got"
+          test "$got" = "${{ inputs.sha }}"
+          mv new.html index.html && rm tmp.json
+      - name: Saqlash
+        run: |
+          git config user.name "markaz-deploy"
+          git config user.email "deploy@users.noreply.github.com"
+          git add index.html
+          git commit -m "Sayt yangilandi: ${{ inputs.sha }}" || echo "oʻzgarish yoʻq"
+          git push
