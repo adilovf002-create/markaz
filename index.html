@@ -793,7 +793,8 @@ function remTimes(w){
 }
 const remText=(w,s,t)=>`⏰ Eslatma: ${s.name} uyga vazifani ${dueTxt(w)} gacha topshirishi kerak (${leftTxt(dueMs(w)-t)} qoldi).\n📚 ${short(w.text)}\n\nBajarilgan vazifani rasm, PDF yoki video qilib shu botga yuboring. Agar yuborgan boʻlsangiz, bu xabarga eʼtibor bermang.`;
 const absentFor=(w,s)=>(S.att[w.date]||{})[s.id]?.s==='y';
-const pending=w=>hwStudents(w).filter(s=>!absentFor(w,s)&&!(w.subs||{})[s.id]?.length&&par(s.id).length);
+/* eslatma faqat vazifani hali joylamagan (va oʻqituvchi baholamagan) oʻquvchilarga */
+const pending=w=>hwStudents(w).filter(s=>!absentFor(w,s)&&!(w.subs||{})[s.id]?.length&&(w.grades||{})[s.id]===undefined&&par(s.id).length);
 function coinLabel(c){
   if(!c.auto)return c.reason||'Oʻqituvchidan';
   const p=c.auto.split('|');
