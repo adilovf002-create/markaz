@@ -567,7 +567,139 @@ function __livePage(){
     if(sid&&(info.students||{})[sid])enter();else pick()})();
 }
 
-if(/^#t=/.test(location.hash))__testPage();else if(/^#d=/.test(location.hash))__livePage();else{
+/* ---------- Shashka (oʻquvchilar oʻrtasida onlayn, tasodifiy juftlik) ---------- */
+function __gamePage(){
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const q=new URLSearchParams(location.hash.slice(1));let P=null;
+  try{const s=(q.get('p')||'').replace(/-/g,'+').replace(/_/g,'/');P=JSON.parse(atob(s+'==='.slice((s.length+3)%4)))}catch(e){}
+  document.title='Shashka';
+  document.body.innerHTML=`<style>
+  .gp{max-width:520px;margin:0 auto;padding:12px;font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;color:#16203a}
+  .gp header{background:#1d3d9e;color:#fff;margin:-12px -12px 12px;padding:14px 16px}.gp h1{margin:0;font-size:20px}.gp .sm{font-size:13px;color:#5f6984}.gp header .sm{color:#c9d6ff}
+  .gp .cd{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 0 #dfe5f1}
+  .gp select{font:inherit;width:100%;border:1px solid #dfe5f1;border-radius:10px;padding:10px 12px;min-height:46px;background:#fff;margin:4px 0 10px}
+  .gp button{font:600 16px system-ui;border:0;border-radius:11px;min-height:48px;padding:0 16px;background:#1f45b5;color:#fff;width:100%;margin-top:6px}
+  .gp button.gr{background:#e7ebf5;color:#16203a}.gp button.rd{background:#c3302f}
+  .gp .bd{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:4px solid #5a3a1e;border-radius:6px;touch-action:manipulation;user-select:none}
+  .gp .c{position:relative;display:flex;align-items:center;justify-content:center}.gp .c.l{background:#f3e2c2}.gp .c.d{background:#a9774a}
+  .gp .c.hi{box-shadow:inset 0 0 0 4px #ffd84a}.gp .c.to::after{content:'';width:34%;height:34%;border-radius:50%;background:rgba(80,220,120,.85)}.gp .c.lm{background:#8f9a4a}
+  .gp .pc{width:78%;height:78%;border-radius:50%;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25),0 2px 3px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:min(5vw,26px)}
+  .gp .pc.w{background:#fbf7ee;border:2px solid #cdbf9f}.gp .pc.b{background:#2b2b2b;border:2px solid #000;color:#f5d36b}.gp .pc.w.k{color:#b8860b}.gp .pc.can{outline:3px solid #ffd84a;outline-offset:1px}
+  .gp .pl{display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:600}.gp .dot{width:16px;height:16px;border-radius:50%;border:2px solid #999}.gp .turn{background:#e6f6ea;border-radius:8px;padding:2px 8px;color:#1b7a4b;font-size:13px}
+  .gp .msg{text-align:center;font-weight:700;margin:8px 0}.gp .spin{display:inline-block;width:18px;height:18px;border:3px solid #c9d6ff;border-top-color:#1f45b5;border-radius:50%;animation:gsp 1s linear infinite;vertical-align:middle}@keyframes gsp{to{transform:rotate(360deg)}}
+  </style><div class="gp" id="gp"><header><h1>♟ Shashka</h1><div class="sm">Oʻquvchilar oʻrtasida onlayn oʻyin</div></header><div id="gb" class="cd">Yuklanmoqda…</div></div>`;
+  const $=s=>document.querySelector(s),box=$('#gb');
+  if(!P||!P.u||!P.k){box.textContent='Havola notoʻgʻri.';return}
+  const B=P.u.replace(/\/+$/,'')+'/p/'+P.k+'/game',J=async(p,o)=>{const r=await fetch(B+p+'.json',o);if(!r.ok)throw new Error('net');return r.json()},
+    W=(p,v,m='PUT')=>J(p,{method:m,body:JSON.stringify(v)});
+  let info=null,me=null,myName='',gid=null,G=null,col=null,sel=null,path=[],timer=null,busy=false;
+  const LS='markaz-game-'+P.k;try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){me=s.me;myName=s.n}}catch(_){}
+  /* ---- qoidalar (rus shashkasi: orqaga ham uriladi, urish majburiy, damka uzoqqa yuradi) ---- */
+  const init=()=>{const b=[];for(let r=0;r<8;r++){b.push([]);for(let c=0;c<8;c++)b[r].push((r+c)%2&&r<3?'b':(r+c)%2&&r>4?'w':'')}return b};
+  const own=(p,cl)=>p&&p.toLowerCase()===cl,isK=p=>p==='W'||p==='B',inb=(r,c)=>r>=0&&r<8&&c>=0&&c<8,D=[[-1,-1],[-1,1],[1,-1],[1,1]];
+  function caps(b,r,c,p,cl,taken,from){const out=[];
+    for(const[dr,dc]of D){
+      if(!isK(p)){const r1=r+dr,c1=c+dc,r2=r+2*dr,c2=c+2*dc;
+        if(inb(r2,c2)&&b[r1][c1]&&!own(b[r1][c1],cl)&&!taken.has(r1*8+c1)&&(!b[r2][c2]||r2*8+c2===from)){
+          const np=(cl==='w'&&r2===0)||(cl==='b'&&r2===7)?p.toUpperCase():p,tk=new Set(taken);tk.add(r1*8+c1);
+          const st={to:[r2,c2],cap:[r1,c1]},more=caps(b,r2,c2,np,cl,tk,from);
+          if(more.length)for(const m of more)out.push([st,...m]);else out.push([st])}}
+      else{let r1=r+dr,c1=c+dc;while(inb(r1,c1)&&(!b[r1][c1]||r1*8+c1===from)){r1+=dr;c1+=dc}
+        if(!inb(r1,c1)||own(b[r1][c1],cl)||taken.has(r1*8+c1))continue;
+        let r2=r1+dr,c2=c1+dc;const tk=new Set(taken);tk.add(r1*8+c1);const lands=[];
+        while(inb(r2,c2)&&(!b[r2][c2]||r2*8+c2===from)){lands.push([r2,c2]);r2+=dr;c2+=dc}
+        const R=lands.map(([lr,lc])=>({st:{to:[lr,lc],cap:[r1,c1]},more:caps(b,lr,lc,p,cl,tk,from)})),cont=R.some(x=>x.more.length);
+        for(const x of R){if(x.more.length)for(const m of x.more)out.push([x.st,...m]);else if(!cont)out.push([x.st])}}}
+    return out}
+  function moves(b,cl){const C=[],M=[];
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=b[r][c];if(!own(p,cl))continue;
+      for(const s of caps(b,r,c,p,cl,new Set(),r*8+c))C.push({fr:[r,c],st:s});
+      if(!isK(p)){const dr=cl==='w'?-1:1;for(const dc of[-1,1]){const r1=r+dr,c1=c+dc;if(inb(r1,c1)&&!b[r1][c1])M.push({fr:[r,c],st:[{to:[r1,c1]}]})}}
+      else for(const[dr,dc]of D){let r1=r+dr,c1=c+dc;while(inb(r1,c1)&&!b[r1][c1]){M.push({fr:[r,c],st:[{to:[r1,c1]}]});r1+=dr;c1+=dc}}}
+    return C.length?C:M}
+  function apply(b,mv,cl){b=b.map(x=>x.slice());let[r,c]=mv.fr,p=b[r][c];b[r][c]='';
+    for(const s of mv.st){if(s.cap)b[s.cap[0]][s.cap[1]]='';[r,c]=s.to;if((cl==='w'&&r===0)||(cl==='b'&&r===7))p=p.toUpperCase()}
+    b[r][c]=p;return b}
+  /* ---- kirish ---- */
+  async function start(){try{info=await J('/info')}catch(e){box.textContent='Internet yoʻq yoki havola eskirgan. Qayta urinib koʻring.';return}
+    if(!info||!info.open){box.innerHTML='<b>Oʻyin hozir yopiq.</b><div class="sm">Ustoz oʻyinni ochganda yana kiring.</div>';return}
+    if(me&&info.students?.[me])return lobby();pick()}
+  function pick(){const g=[...new Set(Object.values(info.grp||{}))].sort();
+    box.innerHTML=`<b>Kim oʻynaydi?</b><div class="sm" style="margin-top:6px">Guruhingiz</div><select id="gg"><option value="">— tanlang —</option>${g.map(x=>`<option>${esc(x)}</option>`).join('')}</select>
+      <div class="sm">Ismingiz</div><select id="gn" disabled><option value="">— avval guruhni tanlang —</option></select><button id="gok" disabled>Davom etish</button>`;
+    $('#gg').onchange=e=>{const v=e.target.value,L=Object.entries(info.students).filter(([id])=>info.grp[id]===v).sort((a,b)=>a[1].localeCompare(b[1]));
+      $('#gn').innerHTML='<option value="">— tanlang —</option>'+L.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join('');$('#gn').disabled=!v;$('#gok').disabled=true};
+    $('#gn').onchange=e=>{$('#gok').disabled=!e.target.value};
+    $('#gok').onclick=()=>{me=$('#gn').value;myName=info.students[me];try{localStorage.setItem(LS,JSON.stringify({me,n:myName}))}catch(_){}lobby()}}
+  async function lobby(){clearInterval(timer);gid=null;G=null;
+    let st={};try{st=(await J('/stat/'+me))||{}}catch(_){}
+    box.innerHTML=`<div class="pl">👤 ${esc(myName)}</div><div class="sm">Gʻalaba: <b>${st.w||0}</b> · Magʻlubiyat: <b>${st.l||0}</b></div>
+      <button id="gfind">🎲 Raqib qidirish</button><button class="gr" id="gme">Men emas — boshqa ism</button>
+      <p class="sm" style="margin-top:10px">Raqib tasodifiy tanlanadi: hozir oʻyin qidirayotgan istalgan oʻquvchi bilan juftlashasiz.</p>`;
+    $('#gfind').onclick=find;$('#gme').onclick=()=>{me=null;try{localStorage.removeItem(LS)}catch(_){}pick()}}
+  /* ---- tasodifiy juftlash ---- */
+  async function find(){const t0=Date.now();
+    box.innerHTML=`<div class="msg"><span class="spin"></span> Raqib qidirilmoqda…</div><div class="sm" style="text-align:center">Boshqa oʻquvchi ham «Raqib qidirish» ni bossa, oʻyin boshlanadi.</div><button class="gr" id="gcan">Bekor qilish</button>`;
+    let stop=false;$('#gcan').onclick=async()=>{stop=true;clearInterval(timer);try{await J('/q/'+me,{method:'DELETE'})}catch(_){}lobby()};
+    const tick=async()=>{if(stop||busy)return;busy=true;try{
+      await W('/q/'+me,{t:t0,h:Date.now(),n:myName},'PATCH');
+      const Q=(await J('/q'))||{},now=Date.now();
+      const mine=Q[me]||{};if(mine.g){stop=true;clearInterval(timer);busy=false;return enter(mine.g)}
+      const L=Object.entries(Q).filter(([id,x])=>x&&!x.g&&now-(x.h||0)<12000&&info.students[id]).sort((a,b)=>(a[1].t-b[1].t)||a[0].localeCompare(b[0]));
+      const i=L.findIndex(([id])=>id===me);if(i<0){busy=false;return}
+      const pi=i%2?i-1:i+1;if(pi>=L.length){busy=false;return}
+      const op=L[pi][0];if(mine.p!==op)await W('/q/'+me+'/p',op);
+      if(L[pi][1].p===me&&me<op){const id=[me,op].sort().join('_')+'_'+Math.min(L[i][1].t,L[pi][1].t).toString(36);
+        const wIsMe=Math.random()<.5,w=wIsMe?me:op,b=wIsMe?op:me;
+        await W('/m/'+id,{w,b,wn:info.students[w],bn:info.students[b],at:now,s:{n:0,bd:init(),turn:'w',lt:now}});
+        await W('/q/'+op+'/g',id);await W('/q/'+me+'/g',id)}
+    }catch(_){}busy=false};
+    tick();timer=setInterval(tick,1500)}
+  async function enter(id){gid=id;try{await J('/q/'+me,{method:'DELETE'})}catch(_){}
+    G=await J('/m/'+id);if(!G){box.textContent='Oʻyin topilmadi';return}col=G.w===me?'w':'b';sel=null;path=[];draw();
+    timer=setInterval(poll,1300)}
+  async function poll(){if(busy||!gid)return;busy=true;try{const s=await J('/m/'+gid+'/s');if(s&&(s.n>G.s.n||s.end&&!G.s.end)){G.s=s;sel=null;path=[];draw()}}catch(_){}busy=false}
+  /* ---- chizish va yurish ---- */
+  function draw(){const s=G.s,b=s.bd,my=s.turn===col&&!s.end,L=my?moves(b,col):[],opp=col==='w'?'b':'w';
+    const oN=col==='w'?G.bn:G.wn;let cand=[];
+    if(sel){cand=L.filter(m=>m.fr[0]===sel[0]&&m.fr[1]===sel[1]&&path.every((p,k)=>m.st[k]&&m.st[k].to[0]===p[0]&&m.st[k].to[1]===p[1]))}
+    const nexts=new Set(cand.map(m=>m.st[path.length]).filter(Boolean).map(x=>x.to[0]*8+x.to[1]));
+    const can=new Set(my&&!path.length?L.map(m=>m.fr[0]*8+m.fr[1]):[]);
+    const cur=sel?(path.length?path[path.length-1]:sel):null,lm=new Set(s.last||[]);
+    let h='';for(let i=0;i<8;i++)for(let j=0;j<8;j++){const r=col==='w'?i:7-i,c=col==='w'?j:7-j,p=b[r][c],k=r*8+c;
+      let pc=p&&!(path.length&&sel&&r===sel[0]&&c===sel[1])?`<div class="pc ${p.toLowerCase()} ${isK(p)?'k':''} ${can.has(k)?'can':''}">${isK(p)?'♛':''}</div>`:'';
+      if(cur&&path.length&&r===cur[0]&&c===cur[1])pc=`<div class="pc ${col} ${isK(b[sel[0]][sel[1]])?'k':''}">${isK(b[sel[0]][sel[1]])?'♛':''}</div>`;
+      h+=`<div class="c ${(r+c)%2?'d':'l'} ${cur&&cur[0]===r&&cur[1]===c?'hi':''} ${nexts.has(k)?'to':''} ${lm.has(k)?'lm':''}" data-k="${k}">${pc}</div>`}
+    const cnt=cl=>b.flat().filter(p=>own(p,cl)).length;
+    let msg='';if(s.end){msg=s.win===col?'🏆 Siz yutdingiz!':s.win==='x'?'🤝 Durang':'😔 Siz yutqazdingiz';msg+=s.why?`<div class="sm">${esc(s.why)}</div>`:''}
+    else msg=my?(L.some(m=>m.st[0].cap)?'Sizning navbatingiz — <span style="color:#c3302f">urish majburiy!</span>':'Sizning navbatingiz'):'Raqib oʻylayapti…';
+    const late=!s.end&&!my&&Date.now()-(s.lt||0)>180000;
+    box.innerHTML=`<div class="pl"><span class="dot" style="background:${opp==='w'?'#fbf7ee':'#2b2b2b'}"></span>${esc(oN)} <span class="sm">(${cnt(opp)} ta)</span>${!my&&!s.end?'<span class="turn">yurmoqda</span>':''}</div>
+      <div class="bd" id="bd">${h}</div>
+      <div class="pl"><span class="dot" style="background:${col==='w'?'#fbf7ee':'#2b2b2b'}"></span>${esc(myName)} (siz) <span class="sm">(${cnt(col)} ta)</span>${my?'<span class="turn">navbatingiz</span>':''}</div>
+      <div class="msg">${msg}</div>
+      ${s.end?'<button id="gagain">🎲 Yana oʻynash</button>':`${late?'<button id="gclaim">⏰ Raqib 3 daqiqadan beri yurmayapti — gʻalabani olish</button>':''}<button class="gr" id="gres">🏳 Taslim boʻlish</button>`}`;
+    $('#bd').onclick=e=>{const el=e.target.closest('.c');if(!el||!my)return;const k=+el.dataset.k,r=k>>3,c=k&7;
+      if(path.length===0&&can.has(k)){sel=[r,c];draw();return}
+      if(sel&&nexts.has(k)){path.push([r,c]);const done=cand.find(m=>m.st.length===path.length&&m.st[path.length-1].to[0]===r&&m.st[path.length-1].to[1]===c);
+        if(done&&!cand.some(m=>m.st.length>path.length&&m.st[path.length-1].to[0]===r&&m.st[path.length-1].to[1]===c))return send(done);draw();return}
+      if(!path.length){sel=null;draw()}};
+    if($('#gagain'))$('#gagain').onclick=lobby;
+    if($('#gres'))$('#gres').onclick=e=>{if(e.target.dataset.c!=='1'){e.target.dataset.c='1';e.target.textContent='Rostdan taslim boʻlasizmi? Yana bir bosing';return}finish(col==='w'?'b':'w','Raqib taslim boʻldi')};
+    if($('#gclaim'))$('#gclaim').onclick=()=>finish(col,'Raqib 3 daqiqa yurmadi')}
+  async function send(mv){const s=G.s,b=apply(s.bd,mv,col),opp=col==='w'?'b':'w';
+    const last=[mv.fr[0]*8+mv.fr[1],...mv.st.map(x=>x.to[0]*8+x.to[1])];
+    const ns={n:s.n+1,bd:b,turn:opp,lt:Date.now(),last};
+    if(!moves(b,opp).length){ns.end=1;ns.win=col;ns.why=b.flat().some(p=>own(p,opp))?'Raqibning yurishga joyi qolmadi':'Raqibning hamma donalari urildi'}
+    G.s=ns;sel=null;path=[];draw();
+    try{await W('/m/'+gid+'/s',ns);if(ns.end)await result(ns.win)}catch(_){alert('Internet uzildi — yurish yuborilmadi. Sahifani yangilang.')}}
+  async function finish(win,why){const ns={...G.s,n:G.s.n+1,end:1,win,why,lt:Date.now()};G.s=ns;draw();try{await W('/m/'+gid+'/s',ns);await result(win)}catch(_){}}
+  async function result(win){const wid=win==='w'?G.w:G.b,lid=win==='w'?G.b:G.w;
+    await W('/res/'+gid,{w:G.w,b:G.b,wn:G.wn,bn:G.bn,win:wid,at:Date.now()});
+    for(const[id,f]of[[wid,'w'],[lid,'l']]){try{const v=(await J('/stat/'+id+'/'+f))||0;await W('/stat/'+id+'/'+f,v+1)}catch(_){}}}
+  start()}
+
+if(/^#t=/.test(location.hash))__testPage();else if(/^#d=/.test(location.hash))__livePage();else if(/^#g=/.test(location.hash))__gamePage();else{
 const ENGINE=!!globalThis.__ENGINE__,CLIENT=!!globalThis.SERVER_MODE&&!ENGINE,TGB=globalThis.__TGBASE__||'https://api.telegram.org';
 (()=>{try{const m=location.hash.match(/[#&]mrk=([^&]+)/);if(!m)return;const c=decodeURIComponent(m[1]).trim();const o=JSON.parse(decodeURIComponent(escape(atob(c.replace(/^MRK/,'')))));if(o.u&&o.k)localStorage.setItem('markaz-cloud',JSON.stringify({url:o.u,key:o.k}));history.replaceState(null,'',location.pathname+location.search)}catch(e){}})();
 const CLOUDCFG=(()=>{try{return JSON.parse(localStorage.getItem('markaz-cloud')||'null')}catch(e){return null}})(),CLOUD=!CLIENT&&!ENGINE&&!!(CLOUDCFG&&CLOUDCFG.url&&CLOUDCFG.key);
@@ -1147,7 +1279,7 @@ function dayView(kind){
    (hasAny?`<button class="danger wide" style="margin-top:10px" data-act="daydel" data-v="${kind}">🗑 ${esc(dayName(d))} kungi ${what}ni oʻchirish${grp?' ('+esc(grp)+')':''}</button>`:'')+
    (showAll&&noG.length?`<button class="wide" style="margin-top:8px" data-act="showall">Faqat dars kuni borlarni koʻrsatish</button>`:'');
 }
-const vAtt=()=>dayView('att')+monthCard('att'),vOnlD=()=>liveCard()+dayView('onl')+monthCard('onl'),vAct=()=>dayView('act')+bonusCard();
+const vAtt=()=>dayView('att')+monthCard('att'),vOnlD=()=>liveCard()+gameCard()+dayView('onl')+monthCard('onl'),vAct=()=>dayView('act')+bonusCard();
 let bnGrp='',bnSid='';
 function bonusCard(){const L=list(),gn=x=>x.group||'Guruhsiz',G=[...new Set(L.map(gn))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));if(!G.includes(bnGrp))bnGrp=G.length===1?G[0]:'';const SL=L.filter(x=>gn(x)===bnGrp).sort((a,b)=>a.name.localeCompare(b.name));if(!SL.some(x=>x.id===bnSid))bnSid='';
   const H=S.coins.filter(c=>String(c.auto||'').startsWith('b|')&&c.day.slice(0,7)===today().slice(0,7)&&L.some(s=>s.id===c.sid)).sort((a,b)=>(b.day+b.at).localeCompare(a.day+a.at));
@@ -1218,6 +1350,28 @@ async function liveAtt(x){try{const a=await (await fetch(tsPub()+'/live/'+x.id+'
     if(!ids.length)return save(),render(),toast('Hali hech kim kirmagan');
     const d0=attDay;attDay=x.date;let n=0;for(const id of ids){if(onl(id,x.date)?.s!=='k'){omark(id,'k');n++}}attDay=d0;save();render();toast(`${ids.length} ta oʻquvchi kirgan · ${n} tasi onlayn davomatga yozildi`)}
   catch(e){toast('Maʼlumot olinmadi')}}
+/* ---------- Shashka: ustoz boshqaruvi ---------- */
+let gmGrp=new Set(),gmRes=null;
+const gameLink=()=>TSITE+'#g=1&p='+btoa(JSON.stringify({u:CLOUDCFG.url,k:S.pubKey})).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
+function gameCard(){if(!CLOUD)return '';const gs=groups(),G=S.game||{};
+  const top=gmRes?Object.entries(gmRes.stat||{}).map(([id,x])=>({id,n:(byId(id)||{}).name||'?',w:x.w||0,l:x.l||0})).sort((a,b)=>b.w-a.w||a.l-b.l).slice(0,10):[];
+  const last=gmRes?Object.values(gmRes.res||{}).sort((a,b)=>b.at-a.at).slice(0,8):[];
+  return `<div class="card"><b>♟ Shashka — oʻquvchilar oʻrtasida</b><div class="small">Guruhlarni tanlab oʻyinni oching — oʻquvchilarga havola boradi. Ular «Raqib qidirish» ni bosadi va tasodifiy raqib bilan juftlashadi.</div>
+   <div class="tpls" style="margin-top:6px">${gs.map(g=>`<button class="chip ${gmGrp.has(g)?'on':''}" data-act="gmg" data-v="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+   <div class="row" style="margin-top:6px"><button class="pri" data-act="gmopen" ${gmGrp.size?'':'disabled'}>${gmGrp.size?`♟ Ochish va havolani yuborish (${S.students.filter(s=>gmGrp.has(s.group)).length})`:'Avval guruhni tanlang'}</button>
+   ${G.open?'<button class="danger" data-act="gmclose">⛔ Oʻyinni yopish</button>':''}<button data-act="gmres">📊 Natijalar</button></div>
+   ${G.open?`<div class="small" style="margin-top:4px">✅ Oʻyin ochiq: ${esc((G.groups||[]).join(', '))}</div>`:''}
+   ${gmRes?`<div class="res" style="display:block;margin-top:8px"><b>🏆 Eng koʻp yutganlar</b>${top.length?top.map((x,i)=>`<div class="small">${i+1}. ${esc(x.n)} — <b>${x.w}</b> gʻalaba, ${x.l} magʻlubiyat</div>`).join(''):'<div class="small">Hali oʻyin boʻlmagan</div>'}
+     ${last.length?`<b style="display:block;margin-top:6px">Oxirgi oʻyinlar</b>${last.map(r=>`<div class="small">${esc(r.wn)} — ${esc(r.bn)}: 🏆 ${esc(r.win===r.w?r.wn:r.bn)}</div>`).join('')}`:''}</div>`:''}</div>`}
+async function gameOpen(){const sids=S.students.filter(s=>gmGrp.has(s.group));if(!sids.length)return;
+  try{const base=tsPub()+'/game';
+    const r=await fetch(base+'/info.json',{method:'PUT',body:JSON.stringify({open:true,at:Date.now(),students:Object.fromEntries(sids.map(s=>[s.id,s.name])),grp:Object.fromEntries(sids.map(s=>[s.id,s.group||'']))})});
+    if(!r.ok)throw new Error('bazaga yozilmadi');
+    const link=gameLink();let n=0;for(const s of sids)n+=notify(s.id,`♟ ${s.name} uchun shashka oʻyini ochildi!\n\nHavolani bosing, ismingizni tanlang va «🎲 Raqib qidirish» ni bosing — tasodifiy sinfdosh bilan oʻynaysiz:\n${link}`,'gm|'+today());
+    S.game={open:true,groups:[...gmGrp]};gmGrp=new Set();save();flush();toast(`Havola ${n} ta ota-onaga yuborilmoqda`)}
+  catch(e){toast('Ochilmadi: '+(e.message||'xato'))}render()}
+async function gameClose(){try{await fetch(tsPub()+'/game/info/open.json',{method:'PUT',body:'false'});S.game={...(S.game||{}),open:false};save();toast('Oʻyin yopildi')}catch(e){toast('Internet yoʻq')}render()}
+async function gameRes(){try{const [res,stat]=await Promise.all(['res','stat'].map(k=>fetch(tsPub()+'/game/'+k+'.json').then(r=>r.json())));gmRes={res:res||{},stat:stat||{}};render()}catch(e){toast('Maʼlumot olinmadi')}}
 /* ---------- Oylik hisob ---------- */
 function stats(s,m){
   const mates=S.students.filter(x=>x.group===s.group).map(x=>x.id);
@@ -1850,6 +2004,8 @@ document.addEventListener('click',async e=>{
   else if(a==='bndel'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Oʻchsinmi?';return}S.coins=S.coins.filter(c=>c.auto!==v);tgDel('bon|'+v);save();render();toast('Oʻchirildi — ota-onadagi xabar ham oʻchirildi')}
   else if(a==='lvg'){lvGrp.has(v)?lvGrp.delete(v):lvGrp.add(v);render()}
   else if(a==='lvstart'){if(!lvBusy)liveStart()}
+  else if(a==='gmg'){const v=b.dataset.v;gmGrp.has(v)?gmGrp.delete(v):gmGrp.add(v);render()}
+  else if(a==='gmopen')gameOpen();else if(a==='gmclose')gameClose();else if(a==='gmres')gameRes()
   else if(a==='lvhost'){const x=(S.live||[]).find(y=>y.id===id);if(x)liveHost(x)}
   else if(a==='lvsend'){const x=(S.live||[]).find(y=>y.id===id);if(!x)return;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Yana yuborilsinmi?';return}let n=0;for(const sid of x.sids){const s=byId(sid);if(s)n+=notify(sid,`🎥 ${s.name} uchun onlayn dars: «${x.title}»\n\nDarsga kirish:\n${liveLink(x.id)}`)}save();flush();render();toast(`${n} ta ota-onaga yuborildi`)}
   else if(a==='lvatt'){const x=(S.live||[]).find(y=>y.id===id);if(x)liveAtt(x)}
