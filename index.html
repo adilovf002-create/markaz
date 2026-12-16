@@ -1732,6 +1732,16 @@ function tsParseKey0(txt){const m=String(txt).match(/(javob|kalit|жавоб|к�
   const qs=Object.keys(map).map(Number).sort((a,b)=>a-b);if(!qs.length||qs[0]!==1||qs[qs.length-1]!==qs.length)return null;
   const k=[],w=[];for(const q of qs){const v=map[q];if(!w.length&&/^[a-h]$/i.test(v))k.push(v.toUpperCase());else w.push(v)}
   return {k,w}}
+const tsBadName=n=>{const b=String(n||'').replace(/\.[^.]*$/,'').trim();return !b||/^\d+$/.test(b)||/^(document|file|fayl|image|download|untitled)[\s_\-]*\(?\d*\)?$/i.test(b)||/^(msf|primary|raw|content|document|image|media)[:%]/i.test(b)||/^[0-9a-f-]{20,}$/i.test(b)};
+async function tsPdfTitle(f){try{const lib=await loadPdfJs(),doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+  try{const m=await doc.getMetadata();const t=String(m?.info?.Title||'').trim();if(t&&!tsBadName(t)&&!/^(untitled|microsoft|document)/i.test(t)&&t.length>2)return t.slice(0,90)}catch(e){}
+  const pg=await doc.getPage(1),H=pg.view[3]||842,tc=await pg.getTextContent();let it=tc.items.filter(x=>String(x.str).trim());if(!it.length)return '';const tp=it.filter(x=>x.transform[5]>H*0.8);if(tp.length)it=tp;
+  const mh=Math.max(...it.map(x=>Math.abs(x.transform[3])||x.height||0));const big=it.filter(x=>(Math.abs(x.transform[3])||x.height||0)>=mh*0.9).sort((a,b)=>b.transform[5]-a.transform[5]||a.transform[4]-b.transform[4]);
+  return big.map(x=>x.str).join(' ').replace(/\s+/g,' ').trim().slice(0,90)}catch(e){return ''}}
+async function tsNameFix(f){try{if(!tsBadName(f.name))return f;const isPdf=/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name);
+  let t=isPdf?await tsPdfTitle(f):'';t=t.replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
+  if(!t&&/^\d{1,3}$/.test(String(f.name).replace(/\.[^.]*$/,'')))return f;if(!t){const d=new Date();t='Test '+d.getDate()+'.'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+'-'+String(d.getMinutes()).padStart(2,'0')}
+  const ext=(String(f.name).match(/\.[a-z0-9]+$/i)||[isPdf?'.pdf':''])[0];return new File([f],t+ext,{type:f.type,lastModified:f.lastModified})}catch(e){return f}}
 async function tsAutoKey(f){tsKP=0;tsKInfo='';tsKTxt='';if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name))return;
   try{const lib=await loadPdfJs(),doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;if(doc.numPages<2){tsKInfo='nokey';return}
     const pg=await doc.getPage(doc.numPages),tc=await pg.getTextContent();const txt=tc.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('');
@@ -2226,7 +2236,7 @@ document.addEventListener('change',e=>{
   if(e.target.classList.contains('mt')){const n=normTime(e.target.value);if(!n){toast('Soatni toʻgʻri yozing, masalan 06:00');return}S.morning={...(S.morning||{}),time:n};e.target.value=n;if(mornAt(today())>Date.now())delete (S.mornSent??={})[today()];save();toast(`Ertalabki eslatma har dars kuni ${n} da`);return}
   if(e.target.classList.contains('ltd')){const g=e.target.dataset.g,i=e.target.dataset.i,v=e.target.value.trim();S.ltd??={};const o={...(S.ltd[g]||{})};if(!v)delete o[i];else{const n=normTime(v);if(!n){toast('Soatni toʻgʻri yozing, masalan 10:00');return}o[i]=n;e.target.value=n}S.ltd[g]=o;save();toast(`${g}: ${WD[+i]} ${o[i]||S.ltime[g]||''}`);return}
   if(e.target.classList.contains('lt')){const g=e.target.dataset.g,v=e.target.value.trim();if(!v){delete S.ltime[g];save();return render()}const n=normTime(v);if(!n){toast('Soatni toʻgʻri yozing, masalan 15:00');return}S.ltime[g]=n;e.target.value=n;save();toast(`${g}: dars vaqti ${n}`);if(!schedEdit)render()}
-  if(e.target.id==='tsfile'){const f0=e.target.files[0];if(f0)fixFile(f0).then(f=>{tsRead();if(f.size>50*1024*1024){toast('Fayl 50 MB dan katta');e.target.value='';return}tsFile=f;tsKInfo='';tsKTxt='';if(!tsF.name.trim())tsF.name=f.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').trim();render();tsAutoKey(f).then(()=>{if(tsFile===f)render()})});return}
+  if(e.target.id==='tsfile'){const f0=e.target.files[0];if(f0)fixFile(f0).then(tsNameFix).then(f=>{tsRead();if(f.size>50*1024*1024){toast('Fayl 50 MB dan katta');e.target.value='';return}tsFile=f;tsKInfo='';tsKTxt='';if(!tsF.name.trim()||tsBadName(tsF.name))tsF.name=f.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').trim();render();tsAutoKey(f).then(()=>{if(tsFile===f)render()})});return}
   if(e.target.id==='bngrp'){bnGrp=e.target.value;bnSid='';render();return}
   if(e.target.id==='bnsid'){bnSid=e.target.value;render();return}
   if(e.target.id==='repgrp'){repGrp=e.target.value;repSid='';repMon='';render();return}
