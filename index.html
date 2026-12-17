@@ -707,26 +707,27 @@ function __gamePage(){
     if(!(T.ids||[]).includes(me))return '';let my='';
     if(T.champ)my=T.champ===me?'<div class="msg">🏆 Siz turnir gʻolibisiz! Tabriklaymiz!</div>':`<div class="msg">🏆 Turnir gʻolibi: ${esc(nm(T.champ))}</div>`;
     else{const r=T.rounds.length-1,i=T.rounds[r].findIndex(m=>m.a===me||m.b===me),m=T.rounds[r][i];
-      if(i<0)my='<div class="msg">😔 Siz turnirdan chiqdingiz.</div><div class="sm" style="text-align:center">Keyingi turnirda omad!</div>';
-      else if(m.w)my=m.w===me?(m.b?'<div class="msg">✅ Siz keyingi bosqichga oʻtdingiz!</div>':'<div class="msg">✅ Bu bosqichda sizga juft chiqmadi — keyingi bosqichga oʻtdingiz.</div>')+'<div class="sm" style="text-align:center">Boshqa juftliklar tugashini kuting…</div>':'<div class="msg">😔 Siz turnirdan chiqdingiz.</div>';
+      if(i<0)my='<div class="msg">😔 Siz yutqazdingiz va turnirni tark etdingiz.</div><div class="sm" style="text-align:center">Keyingi turnirda omad!</div>';
+      else if(m.w)my=m.w===me?(m.b?'<div class="msg">✅ Siz keyingi bosqichga oʻtdingiz!</div>':'<div class="msg">✅ Bu bosqichda sizga juft chiqmadi — keyingi bosqichga oʻtdingiz.</div>')+'<div class="sm" style="text-align:center">Boshqa juftliklar tugashini kuting…</div>':'<div class="msg">😔 Siz yutqazdingiz va turnirni tark etdingiz.</div>';
       else my=`<div class="msg">${r+1}-bosqich · raqibingiz: <b>${esc(nm(m.a===me?m.b:m.a))}</b></div>${m.rep?'<div class="sm" style="text-align:center">Oldingi oʻyin durang boʻldi — qayta oʻynaysiz.</div>':''}<button id="gtour">▶ Turnir oʻyinini boshlash</button>`}
     const br=T.rounds.map((R,r)=>`<div class="sm" style="margin-top:6px"><b>${r+1}-bosqich</b><br>${R.map(m=>m.b?`${m.w===m.a?'✅ ':''}${esc(nm(m.a))} — ${m.w===m.b?'✅ ':''}${esc(nm(m.b))}`:`${esc(nm(m.a))} (juftsiz, oʻtdi)`).join('<br>')}</div>`).join('');
     return `<div style="background:#fff7e0;border-radius:12px;padding:10px;margin-bottom:10px"><b>🏆 Turnir: ${K}</b>${my}<details><summary class="sm">Turnir jadvali</summary>${br}</details></div>`}
   async function tourPlay(){const T=await J('/tour'),r=T.rounds.length-1,i=T.rounds[r].findIndex(m=>m.a===me||m.b===me),m=T.rounds[r][i];if(!m||m.w)return lobby();
-    const id='T'+T.id+'_'+r+'_'+i+'_'+(m.rep||0);let g=await J('/m/'+id);
+    const id='T'+T.id+'_'+r+'_'+i+'_'+(m.rep||0);W('/tour/seen/'+me,Date.now()).catch(()=>{});W('/tour/rounds/'+r+'/'+i+'/live',Date.now()).catch(()=>{});let g=await J('/m/'+id);
     if(!g){const sw=(m.rep||0)%2,w=sw?m.b:m.a,b=sw?m.a:m.b,now=Date.now();
       g={kind:T.kind,tour:{r,i},w,b,wn:nm(w),bn:nm(b),at:now,s:T.kind==='c'?{n:0,bd:cinit(),turn:'w',cr:'KQkq',lt:now}:{n:0,bd:init(),turn:'w',lt:now}};await W('/m/'+id,g)}
     enter(id)}
   async function lobby(){clearInterval(timer);gid=null;G=null;
     let st={},T=null;try{[st,T]=await Promise.all([J('/stat/'+me),J('/tour')]);st=st||{}}catch(_){}
-    const th=tourHTML(T);
+    const th=tourHTML(T);if(T&&T.open&&me)W('/tour/seen/'+me,Date.now()).catch(()=>{});
     box.innerHTML=`${th}<div class="pl">👤 ${esc(myName)}</div><div class="sm">♟ Shashka: <b>${st.w||0}</b> gʻalaba · ${st.l||0} magʻlubiyat<br>♚ Shaxmat: <b>${st.cw||0}</b> gʻalaba · ${st.cl||0} magʻlubiyat</div>
       <button id="gfind">♟ Shashka — raqib qidirish</button><button id="gfindc" style="background:#1b7a4b">♚ Shaxmat — raqib qidirish</button><button class="gr" id="gme">Men emas — boshqa ism</button>
       <p class="sm" style="margin-top:10px">Raqib tasodifiy tanlanadi: hozir oʻyin qidirayotgan istalgan oʻquvchi bilan juftlashasiz.</p>`;
     if($('#gtour'))$('#gtour').onclick=tourPlay;
     if($('#gjoin'))$('#gjoin').onclick=async()=>{$('#gjoin').disabled=true;try{await W('/tour/join/'+me,Date.now())}catch(_){}lobby()};
     if($('#gunjoin'))$('#gunjoin').onclick=async()=>{try{await W('/tour/join/'+me,null)}catch(_){}lobby()};
-    if(th&&!T.champ)timer=setInterval(async()=>{if(busy)return;try{const T2=await J('/tour');if(JSON.stringify(T2)!==JSON.stringify(T))lobby()}catch(_){}},4000);
+    const tk=x=>JSON.stringify(x&&{...x,seen:0});let hb=0;
+    if(th&&!T.champ)timer=setInterval(async()=>{if(busy)return;try{if(++hb%5===0)W('/tour/seen/'+me,Date.now()).catch(()=>{});const T2=await J('/tour');if(tk(T2)!==tk(T))lobby()}catch(_){}},4000);
     $('#gfind').onclick=()=>find('d');$('#gfindc').onclick=()=>find('c');$('#gme').onclick=()=>{me=null;try{localStorage.removeItem(LS)}catch(_){}pick()}}
   /* ---- tasodifiy juftlash ---- */
   async function find(kind){const t0=Date.now();
@@ -1484,19 +1485,25 @@ function gameCard(){if(!CLOUD)return '';const gs=groups(),G=S.game||{};
 let gmKind='d',gmTour=null;
 const tNext=T=>{if(T.reg||!(T.rounds||[]).length)return null;const r=T.rounds.length-1,R=T.rounds[r];if(!R.every(m=>m.w))return null;const W=R.map(m=>m.w);if(W.length===1)return{champ:W[0]};
   const N=[];for(let i=0;i<W.length;i+=2)N.push(W[i+1]?{a:W[i],b:W[i+1]}:{a:W[i],b:'',w:W[i]});return{round:N}};
+let gmTL=false,gmTT=null;
 function tourCard(){const T=gmTour,n=id=>id?((byId(id)||{}).name||'?'):'—';
+  if(!T&&!gmTL){gmTL=true;setTimeout(()=>tourView(true),50)}
+  if(T&&T.open&&!gmTT)gmTT=setTimeout(()=>{gmTT=null;if(gmTour&&gmTour.open&&document.querySelector('[data-act="gmtend"]'))tourView(true)},10000);
   let h=`<div class="res" style="display:block;margin-top:8px"><b>🏆 Turnir (yutqazgan chiqadi, yutgan keyingi bosqichga oʻtadi)</b>
    <div class="tpls" style="margin-top:4px"><button class="chip ${gmKind==='d'?'on':''}" data-act="gmk" data-v="d">♟ Shashka</button><button class="chip ${gmKind==='c'?'on':''}" data-act="gmk" data-v="c">♚ Shaxmat</button></div>
    <div class="row"><button class="pri" data-act="gmtour" ${gmGrp.size?'':'disabled'}>${gmGrp.size?`📝 Turnirga roʻyxat ochish (${S.students.filter(s=>gmGrp.has(s.group)).length} oʻquvchiga havola)`:'Yuqorida guruhni tanlang'}</button><button data-act="gmtv">📋 Turnir jadvali</button></div>
    <div class="small">Havola guruhga yuboriladi. Faqat «✋ Turnirga yozilaman» ni bosgan oʻquvchilar oʻrtasida turnir oʻtadi.</div>`;
+  const sn=T&&T.seen||{},on=id=>Date.now()-(sn[id]||0)<60000,seenL=Object.keys(sn).filter(id=>byId(id)).sort((a,b)=>sn[b]-sn[a]);
+  const seenH=T&&T.open?`<div class="small" style="margin:4px 0">👀 Havolani ochganlar: <b>${seenL.length}</b>${seenL.length?' — '+seenL.map(id=>`${on(id)?'🟢':'⚪'} ${esc(n(id))}${(T.join||{})[id]?' ✋':''}`).join(', '):''}</div><div class="small" style="opacity:.75">🟢 hozir sahifada · ✋ turnirga yozilgan · roʻyxat har 10 soniyada yangilanadi</div>`:'';
   if(T&&T.reg&&T.open){const J=Object.keys(T.join||{});
-    h+=`<div style="margin-top:8px;padding:8px;border-radius:10px;background:#fff7e0"><b>📝 Roʻyxat ochiq · ${T.kind==='c'?'♚ Shaxmat':'♟ Shashka'}</b><div class="small" style="margin:4px 0">Yozilganlar: <b>${J.length}</b> ta${J.length?' — '+J.map(id=>esc(n(id))).join(', '):''}</div>
+    h+=`<div style="margin-top:8px;padding:8px;border-radius:10px;background:#fff7e0"><b>📝 Roʻyxat ochiq · ${T.kind==='c'?'♚ Shaxmat':'♟ Shashka'}</b><div class="small" style="margin:4px 0">✋ Turnirga yozilganlar: <b>${J.length}</b> ta${J.length?' — '+J.map(id=>esc(n(id))).join(', '):''}</div>${seenH}
       <div class="row"><button class="pri" data-act="gmtgo" ${J.length>=2?'':'disabled'}>▶ Turnirni boshlash (${J.length} ishtirokchi)</button><button data-act="gmtv">🔄 Yangilash</button></div>
       <button class="danger" style="margin-top:6px" data-act="gmtend">Bekor qilish</button></div>`;return h+'</div>'}
-  if(T){h+=`<div class="small" style="margin-top:6px"><b>${T.kind==='c'?'♚ Shaxmat':'♟ Shashka'}</b> · ${T.ids.length} oʻquvchi${T.open?'':' · yakunlangan'}</div>`;
+  if(T){h+=`<div class="small" style="margin-top:6px"><b>${T.kind==='c'?'♚ Shaxmat':'♟ Shashka'}</b> · ${T.ids.length} ishtirokchi${T.open?'':' · yakunlangan'}</div>`+seenH;
+    if(T.open&&!T.champ&&T.rounds.length){const L=new Set();T.rounds.forEach(R=>R.forEach(m=>{if(m.w&&m.b)L.add(m.w===m.a?m.b:m.a)}));if(L.size)h+=`<div class="small">🚪 Turnirni tark etganlar: ${[...L].map(id=>esc(n(id))).join(', ')}</div>`}
     if(T.champ)h+=`<div style="margin:6px 0;font-weight:700">🏆 Gʻolib: ${esc(n(T.champ))}</div>`;
     T.rounds.forEach((R,r)=>{h+=`<div class="small" style="margin-top:6px"><b>${r+1}-bosqich</b></div>`+R.map((m,i)=>!m.b?`<div class="small">${esc(n(m.a))} — juftsiz, oʻtdi</div>`:
-      `<div class="small">${m.w===m.a?'✅ ':''}${esc(n(m.a))} — ${m.w===m.b?'✅ ':''}${esc(n(m.b))}${m.rep?` · durang ×${m.rep}`:''}${!m.w&&r===T.rounds.length-1&&T.open?` <button style="min-height:28px;font-size:12px;padding:0 6px" data-act="gmtw" data-v="${r}|${i}|${m.a}">${esc(n(m.a).split(' ')[0])} oʻtsin</button><button style="min-height:28px;font-size:12px;padding:0 6px" data-act="gmtw" data-v="${r}|${i}|${m.b}">${esc(n(m.b).split(' ')[0])} oʻtsin</button>`:''}</div>`).join('')});
+      `<div class="small">${m.w===m.a?'✅ ':''}${esc(n(m.a))} — ${m.w===m.b?'✅ ':''}${esc(n(m.b))}${m.rep?` · durang ×${m.rep}`:''}${m.w?'':(m.live?' · <b style="color:#1b7a4b">🎮 oʻynayapti</b>':' · ⏳ boshlanmagan')}${!m.w&&r===T.rounds.length-1&&T.open?` <button style="min-height:28px;font-size:12px;padding:0 6px" data-act="gmtw" data-v="${r}|${i}|${m.a}">${esc(n(m.a).split(' ')[0])} oʻtsin</button><button style="min-height:28px;font-size:12px;padding:0 6px" data-act="gmtw" data-v="${r}|${i}|${m.b}">${esc(n(m.b).split(' ')[0])} oʻtsin</button>`:''}</div>`).join('')});
     if(T.open)h+=`<button class="danger" style="margin-top:6px" data-act="gmtend">Turnirni yakunlash</button>`}
   return h+'</div>'}
 async function tourStart(btn){const sids=S.students.filter(s=>gmGrp.has(s.group)).map(s=>s.id);if(sids.length<2)return toast('Kamida 2 oʻquvchi kerak');
@@ -1514,11 +1521,9 @@ async function tourGo(){try{const base=tsPub()+'/game';const T=await (await fetc
     for(let i=sids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[sids[i],sids[j]]=[sids[j],sids[i]]}
     const R0=[];for(let i=0;i<sids.length;i+=2)R0.push(sids[i+1]?{a:sids[i],b:sids[i+1]}:{a:sids[i],b:'',w:sids[i]});
     const r=await fetch(base+'/tour.json',{method:'PATCH',body:JSON.stringify({ids:sids,rounds:[R0],reg:false,go:Date.now()})});if(!r.ok)throw new Error('bazaga yozilmadi');
-    const link=gameLink(),K=T.kind==='c'?'shaxmat':'shashka';let n=0;
-    for(const id of sids){const s=byId(id),m=R0.find(x=>x.a===id||x.b===id),op=m.b?(m.a===id?m.b:m.a):'';
-      n+=notify(id,`🏆 ${K[0].toUpperCase()+K.slice(1)} turniri boshlandi! ${sids.length} ishtirokchi.\n\n${s.name}ning 1-bosqich raqibi: ${op?byId(op).name:'juft chiqmadi — keyingi bosqichga oʻtdi'}.\n\nHavolani bosing va «▶ Turnir oʻyinini boshlash» ni bosing:\n${link}`,'gmt2|'+T.id)}
-    flush();toast(`Turnir boshlandi · ${sids.length} ishtirokchi`);await tourView()}catch(e){toast('Boshlanmadi: '+(e.message||'internet yoʻq'))}}
-async function tourView(){try{gmTour=await (await fetch(tsPub()+'/game/tour.json')).json();if(gmTour){gmTour.ids=gmTour.ids||[];gmTour.rounds=gmTour.rounds||[];gmTour.join=gmTour.join||{}}else toast('Hali turnir boʻlmagan');render()}catch(e){toast('Internet yoʻq')}}
+    toast(`Turnir boshlandi · ${sids.length} ishtirokchi. Oʻquvchilar sahifasida oʻzi koʻrinadi`);await tourView()}catch(e){toast('Boshlanmadi: '+(e.message||'internet yoʻq'))}}
+async function tourView(q){try{const T=await (await fetch(tsPub()+'/game/tour.json')).json();if(T){T.ids=T.ids||[];T.rounds=T.rounds||[];T.join=T.join||{}}
+  if(q&&JSON.stringify(T)===JSON.stringify(gmTour))return;gmTour=T;if(!T&&!q)toast('Hali turnir boʻlmagan');if(T||!q)render()}catch(e){if(!q)toast('Internet yoʻq')}}
 async function tourWin(v){const[r,i,sid]=v.split('|');try{const b=tsPub()+'/game/tour';await fetch(b+'/rounds/'+r+'/'+i+'/w.json',{method:'PUT',body:JSON.stringify(sid)});
   const T=await (await fetch(b+'.json')).json(),nx=tNext(T);if(nx){if(nx.champ)await fetch(b+'/champ.json',{method:'PUT',body:JSON.stringify(nx.champ)});else await fetch(b+'/rounds/'+T.rounds.length+'.json',{method:'PUT',body:JSON.stringify(nx.round)})}
   await tourView()}catch(e){toast('Internet yoʻq')}}
