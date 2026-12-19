@@ -745,7 +745,7 @@ function __gamePage(){
     let st={},T=null;try{[st,T]=await Promise.all([J('/stat/'+me),J('/tour')]);st=st||{}}catch(_){}
     if(my!==nav||gid)return;
     if(T&&!T.reg&&T.open&&!T.champ&&(T.rounds||[]).length){const m=T.rounds[T.rounds.length-1].find(y=>y.a===me||y.b===me);if(m&&!m.w&&m.b)return tourPlay()}
-    try{const cg=await J('/cur/'+me);if(cg&&my===nav&&!gid){const g=await J('/m/'+cg+'/s');if(g&&!g.end&&my===nav&&!gid)return enter(cg)}}catch(_){}
+    try{const cg=(T&&T.open&&!T.champ)?null:await J('/cur/'+me);if(cg&&my===nav&&!gid){const g=await J('/m/'+cg+'/s');if(g&&!g.end&&my===nav&&!gid)return enter(cg)}}catch(_){}
     if(my!==nav||gid)return;
     const th=tourHTML(T),tOn=!!(T&&T.open&&!T.champ&&(T.reg||(T.ids||[]).length));if(T&&T.open&&me)W('/tour/seen/'+me,Date.now()).catch(()=>{});
     box.innerHTML=`${th}<div class="pl">👤 ${esc(myName)}</div><div class="sm">♟ Shashka: <b>${st.w||0}</b> gʻalaba · ${st.l||0} magʻlubiyat<br>♚ Shaxmat: <b>${st.cw||0}</b> gʻalaba · ${st.cl||0} magʻlubiyat</div>
@@ -1545,7 +1545,7 @@ function tourCard(){const T=gmTour,n=id=>id?((byId(id)||{}).name||'?'):'—';
   if(T&&T.reg&&T.open){const J=Object.keys(T.join||{}).filter(id=>byId(id)).sort((x,y)=>T.join[x]-T.join[y]),O=Object.keys(sn).filter(id=>byId(id)&&!(T.join||{})[id]);
     h+=`<div style="margin-top:8px;padding:8px;border-radius:10px;background:#fff7e0"><b>📝 Roʻyxat ochiq · ${T.kind==='c'?'♚ Shaxmat':'♟ Shashka'}</b>
       <div class="small" style="margin-top:4px">✋ Turnirga yozilganlar: <b>${J.length}</b> ta · 👀 havolani ochib, yozilmaganlar: ${O.length} ta</div>
-      ${tbl(J.map((id,k)=>`<tr><td ${TD}>${k+1}</td><td ${TD}>${on(id)?'🟢':'⚪'} <b>${esc(n(id))}</b></td><td ${TD}>${gr(id)}</td><td ${TD}>✋ yozildi · ${new Date(T.join[id]).toTimeString().slice(0,5)}</td></tr>`).concat(O.map(id=>`<tr style="opacity:.6"><td ${TD}>—</td><td ${TD}>${on(id)?'🟢':'⚪'} ${esc(n(id))}</td><td ${TD}>${gr(id)}</td><td ${TD}>👀 kirdi, yozilmadi</td></tr>`)),['№','Oʻquvchi','Guruh','Holat'])}
+      ${tbl(J.map((id,k)=>`<tr><td ${TD}>${k+1}</td><td ${TD}>${on(id)?'🟢':'⚪'} <b>${esc(n(id))}</b></td><td ${TD}>${gr(id)}</td><td ${TD}>✋ yozildi · ${new Date(T.join[id]).toTimeString().slice(0,5)}</td></tr>`).concat(O.map(id=>`<tr style="opacity:.6"><td ${TD}>—</td><td ${TD}>${on(id)?'🟢':'⚪'} ${esc(n(id))}</td><td ${TD}>${gr(id)}</td><td ${TD}>👀 kirdi, yozilmadi <button style="min-height:26px;font-size:12px;padding:0 6px" data-act="gmtadd" data-v="${id}">✋ Qoʻshish</button></td></tr>`)),['№','Oʻquvchi','Guruh','Holat'])}
       <div class="small" style="opacity:.75">🟢 hozir sahifada · ⚪ avval kirgan · har 10 soniyada oʻzi yangilanadi</div>
       <div class="row"><button class="pri" data-act="gmtgo" ${J.length>=2?'':'disabled'}>▶ Turnirni boshlash (${J.length} ishtirokchi)</button><button data-act="gmtv">🔄 Yangilash</button></div>
       <button class="danger" style="margin-top:6px" data-act="gmtend">Bekor qilish</button></div>`;return h+'</div>'}
@@ -2261,7 +2261,7 @@ document.addEventListener('click',async e=>{
   else if(a==='lvg'){lvGrp.has(v)?lvGrp.delete(v):lvGrp.add(v);render()}
   else if(a==='lvstart'){if(!lvBusy)liveStart()}
   else if(a==='gmg'){const v=b.dataset.v;gmGrp.has(v)?gmGrp.delete(v):gmGrp.add(v);render()}
-  else if(a==='gmopen')gameOpen();else if(a==='gmk'){gmKind=b.dataset.v;render()}else if(a==='gmtour')tourStart(b);else if(a==='gmtgo'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Roʻyxat yopilib, turnir boshlansinmi? Yana bosing';return}tourGo()}else if(a==='gmtv')tourView();else if(a==='gmtw')tourWin(b.dataset.v);else if(a==='gmtend')tourEnd();else if(a==='gmclose')gameClose();else if(a==='gmres')gameRes()
+  else if(a==='gmopen')gameOpen();else if(a==='gmk'){gmKind=b.dataset.v;render()}else if(a==='gmtour')tourStart(b);else if(a==='gmtadd'){fetch(tsPub()+'/game/tour/join/'+b.dataset.v+'.json',{method:'PUT',body:String(Date.now())}).then(()=>tourView(true)).catch(()=>toast('Internet yoʻq'))}else if(a==='gmtgo'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Roʻyxat yopilib, turnir boshlansinmi? Yana bosing';return}tourGo()}else if(a==='gmtv')tourView();else if(a==='gmtw')tourWin(b.dataset.v);else if(a==='gmtend')tourEnd();else if(a==='gmclose')gameClose();else if(a==='gmres')gameRes()
   else if(a==='lvhost'){const x=(S.live||[]).find(y=>y.id===id);if(x)liveHost(x)}
   else if(a==='lvsend'){const x=(S.live||[]).find(y=>y.id===id);if(!x)return;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Yana yuborilsinmi?';return}let n=0;for(const sid of x.sids){const s=byId(sid);if(s)n+=notify(sid,`🎥 ${s.name} uchun onlayn dars: «${x.title}»\n\nDarsga kirish:\n${liveLink(x.id)}`)}save();flush();render();toast(`${n} ta ota-onaga yuborildi`)}
   else if(a==='lvatt'){const x=(S.live||[]).find(y=>y.id===id);if(x)liveAtt(x)}
