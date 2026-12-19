@@ -700,7 +700,7 @@ function __gamePage(){
     $('#gn').onchange=e=>{$('#gok').disabled=!e.target.value};
     $('#gok').onclick=()=>{me=$('#gn').value;myName=info.students[me];try{localStorage.setItem(LS,JSON.stringify({me,n:myName}))}catch(_){}lobby()}}
   /* ---- turnir (olimpiya tizimi: yutqazgan chiqadi, yutgan keyingi bosqichga) ---- */
-  const tourNext=T=>{if(T.reg||!(T.rounds||[]).length)return null;const RR=T.rounds,r=RR.length-1,R=RR[r];if(!R.every(m=>m.w))return null;
+  const tourNext=T=>{if(T.reg||!(T.rounds||[]).length)return null;const RR=T.rounds,r=RR.length-1,R=RR[r];if(!R.every(m=>m.w&&(m.w===m.a||m.w===m.b)))return null;
   if(!RR[0].some(m=>m.s!==undefined)){const W=R.map(m=>m.w);if(W.length===1)return{champ:W[0]};const N=[];for(let i=0;i<W.length;i+=2)N.push(W[i+1]?{a:W[i],b:W[i+1]}:{a:W[i],b:'',w:W[i]});return{round:N}}
   const f=R.find(m=>m.s==='f');if(f)return{champ:f.w};
   const bye=new Set();RR.forEach(M=>M.forEach(m=>{if(!m.b&&m.a)bye.add(m.a)}));
@@ -847,7 +847,8 @@ function __gamePage(){
     try{await W('/m/'+gid+'/s',ns);if(ns.end)await result(ns.win)}catch(_){alert('Internet uzildi — yurish yuborilmadi. Sahifani yangilang.')}}
   async function finish(win,why){const ns={...G.s,n:G.s.n+1,end:1,win,why,lt:Date.now()};G.s=ns;draw();try{await W('/m/'+gid+'/s',ns);await result(win)}catch(_){}}
   async function result(win){const pf=G.kind==='c'?'c':'';
-    if(G.tour){const p='/tour/rounds/'+G.tour.r+'/'+G.tour.i;if(win==='x'){const m=await J(p);await W(p+'/rep',((m&&m.rep)||0)+1)}else{await W(p+'/w',win==='w'?G.w:G.b);await tourAdvance()}}
+    if(G.tour){const p='/tour/rounds/'+G.tour.r+'/'+G.tour.i;let ok=false;try{const T=await J('/tour'),m=T&&T.rounds&&T.rounds[G.tour.r]&&T.rounds[G.tour.r][G.tour.i];ok=!!(T&&String(gid).startsWith('T'+T.id+'_')&&m&&!m.w&&[m.a,m.b].includes(G.w)&&[m.a,m.b].includes(G.b))}catch(_){}
+      if(!ok){}else if(win==='x'){const m=await J(p);await W(p+'/rep',((m&&m.rep)||0)+1)}else{await W(p+'/w',win==='w'?G.w:G.b);await tourAdvance()}}
     if(win==='x'){await W('/res/'+gid,{k:G.kind||'d',w:G.w,b:G.b,wn:G.wn,bn:G.bn,win:'x',at:Date.now()});return}
     const wid=win==='w'?G.w:G.b,lid=win==='w'?G.b:G.w;
     await W('/res/'+gid,{k:G.kind||'d',w:G.w,b:G.b,wn:G.wn,bn:G.bn,win:wid,at:Date.now()});
@@ -1521,7 +1522,7 @@ function gameCard(){if(!CLOUD)return '';const gs=groups(),G=S.game||{};
      ${last.length?`<b style="display:block;margin-top:6px">Oxirgi oʻyinlar</b>${last.map(r=>`<div class="small">${r.k==='c'?'♚':'♟'} ${esc(r.wn)} — ${esc(r.bn)}: ${r.win==='x'?'🤝 durang':'🏆 '+esc(r.win===r.w?r.wn:r.bn)}</div>`).join('')}`:''}</div>`:''}${tourCard()}</div>`}
 /* ---------- Turnir: ustoz boshqaruvi ---------- */
 let gmKind='d',gmTour=null;
-const tNext=T=>{if(T.reg||!(T.rounds||[]).length)return null;const RR=T.rounds,r=RR.length-1,R=RR[r];if(!R.every(m=>m.w))return null;
+const tNext=T=>{if(T.reg||!(T.rounds||[]).length)return null;const RR=T.rounds,r=RR.length-1,R=RR[r];if(!R.every(m=>m.w&&(m.w===m.a||m.w===m.b)))return null;
   if(!RR[0].some(m=>m.s!==undefined)){const W=R.map(m=>m.w);if(W.length===1)return{champ:W[0]};const N=[];for(let i=0;i<W.length;i+=2)N.push(W[i+1]?{a:W[i],b:W[i+1]}:{a:W[i],b:'',w:W[i]});return{round:N}}
   const f=R.find(m=>m.s==='f');if(f)return{champ:f.w};
   const bye=new Set();RR.forEach(M=>M.forEach(m=>{if(!m.b&&m.a)bye.add(m.a)}));
@@ -1555,10 +1556,10 @@ function tourCard(){const T=gmTour,n=id=>id?((byId(id)||{}).name||'?'):'—';
       if(m.w===id)return T.champ?'—':'✅ keyingi bosqichni kutmoqda';return m.live?'🎮 oʻynayapti':'⏳ oʻyin boshlanmagan'};
     const rn=r=>r===NR-1?'🏆 Final':r===NR-2&&NR>2?'Yarim final':(r+1)+'-bosqich';
     const nmS=id=>esc(n(id).split(' ').slice(0,2).join(' '));
-    const pl=(id,m)=>!id?`<div style="padding:4px 6px;color:#99a">—</div>`:`<div style="padding:4px 6px;border-radius:6px;${m.w===id?'background:#e3f6ea;font-weight:700':m.w?'color:#99a;text-decoration:line-through':''}">${m.w===id?'✅ ':''}${on(id)?'🟢 ':''}${nmS(id)}</div>`;
+    const pl=(id,m)=>!id?`<div style="padding:4px 6px;color:#99a">—</div>`:`<div style="padding:4px 6px;border-radius:6px;${m.w===id?'background:#e3f6ea;font-weight:700':(m.w&&(m.w===m.a||m.w===m.b))?'color:#99a;text-decoration:line-through':''}">${m.w===id?'✅ ':''}${on(id)?'🟢 ':''}${nmS(id)}</div>`;
     const box=(m,r,i)=>m?`<div style="border:1.5px solid ${m.w?'#9fd3b2':m.live?'#1b7a4b':'#d5dbe8'};border-radius:10px;background:#fff;margin:6px 0;width:150px">${pl(m.a,m)}<div style="border-top:1px dashed #e0e4ee"></div>${m.b?pl(m.b,m):`<div style="padding:4px 6px;color:#99a">juftsiz — oʻtdi</div>`}
-        <div style="font-size:11px;padding:2px 6px 4px;color:#556">${m.w?(m.b?'tugadi':'avtomatik oʻtdi'):m.live?'<b style="color:#1b7a4b">🎮 oʻynayapti</b>':'⏳ kutilmoqda'}${m.rep?` · durang ×${m.rep}`:''}</div>
-        ${!m.w&&m.b&&r===R.length-1&&T.open?`<div style="display:flex;gap:4px;padding:0 4px 4px"><button style="min-height:26px;font-size:11px;padding:0 4px;flex:1" data-act="gmtw" data-v="${r}|${i}|${m.a}">${esc(n(m.a).split(' ')[0])} oʻtsin</button><button style="min-height:26px;font-size:11px;padding:0 4px;flex:1" data-act="gmtw" data-v="${r}|${i}|${m.b}">${esc(n(m.b).split(' ')[0])} oʻtsin</button></div>`:''}</div>`
+        <div style="font-size:11px;padding:2px 6px 4px;color:#556">${m.w&&m.w!==m.a&&m.w!==m.b?'<b style="color:#c3302f">⚠️ natija xato yozildi — gʻolibni pastdan tanlang</b>':m.w?(m.b?'tugadi':'avtomatik oʻtdi'):m.live?'<b style="color:#1b7a4b">🎮 oʻynayapti</b>':'⏳ kutilmoqda'}${m.rep?` · durang ×${m.rep}`:''}</div>
+        ${(!m.w||(m.w!==m.a&&m.w!==m.b))&&m.b&&r===R.length-1&&T.open?`<div style="display:flex;gap:4px;padding:0 4px 4px"><button style="min-height:26px;font-size:11px;padding:0 4px;flex:1" data-act="gmtw" data-v="${r}|${i}|${m.a}">${esc(n(m.a).split(' ')[0])} oʻtsin</button><button style="min-height:26px;font-size:11px;padding:0 4px;flex:1" data-act="gmtw" data-v="${r}|${i}|${m.b}">${esc(n(m.b).split(' ')[0])} oʻtsin</button></div>`:''}</div>`
       :`<div style="border:1.5px dashed #d5dbe8;border-radius:10px;margin:6px 0;width:150px;color:#aab"><div style="padding:4px 6px">?</div><div style="border-top:1px dashed #e0e4ee"></div><div style="padding:4px 6px">?</div></div>`;
     const colH=(t,items)=>`<div style="display:flex;flex-direction:column;justify-content:space-around;flex:none"><div class="small" style="text-align:center;font-weight:700;color:#1f45b5">${t}</div>${items}</div>`;
     const SD=R.length&&R[0].some(m=>m.s!==undefined);
@@ -1577,7 +1578,7 @@ function tourCard(){const T=gmTour,n=id=>id?((byId(id)||{}).name||'?'):'—';
       ${T.champ?`<div style="margin:6px 0;font-weight:700">🏆 Gʻolib: ${esc(n(T.champ))}</div>`:''}
       <div class="small" style="margin-top:4px;opacity:.75">⬅️ chap tomon · Final · oʻng tomon ➡️ (yon tomonga suring)</div><div style="display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;background:#f5f7fc;border-radius:10px;margin-top:4px;align-items:stretch">${br}</div>
       ${tbl(T.ids.map((id,k)=>`<tr${out[id]?' style="opacity:.6"':''}><td ${TD}>${k+1}</td><td ${TD}>${on(id)?'🟢':'⚪'} <b>${esc(n(id))}</b></td><td ${TD}>${gr(id)}</td><td ${TD}>${st(id)}</td></tr>`),['№','Ishtirokchi','Guruh','Holat'])}`;
-    if(T.open)h+=`<div class="row"><button data-act="gmtv">🔄 Yangilash</button><button class="danger" data-act="gmtend">Turnirni yakunlash</button></div>`}
+    if(T.open)h+=`<div class="row"><button data-act="gmtv">🔄 Yangilash</button><button data-act="gmclean">🧹 Eski oʻyinlarni yopish</button></div><button class="danger" style="margin-top:6px" data-act="gmtend">Turnirni yakunlash</button>`}
   return h+'</div>'}
 async function tourStart(btn){const sids=S.students.filter(s=>gmGrp.has(s.group)).map(s=>s.id);if(sids.length<2)return toast('Kamida 2 oʻquvchi kerak');
   if(btn&&btn.dataset.c!=='1'){btn.dataset.c='1';btn.textContent='Yangi turnirga roʻyxat ochilsinmi? Yana bosing';return}
@@ -1590,7 +1591,8 @@ async function tourStart(btn){const sids=S.students.filter(s=>gmGrp.has(s.group)
     gmTour=T;S.game={open:true,groups:[...gmGrp]};gmGrp=new Set();save();flush();toast(`Roʻyxat ochildi · havola ${n} ta ota-onaga yuborilmoqda`)}
   catch(e){toast('Ochilmadi: '+(e.message||'xato'))}render()}
 async function gmClean(){const base=tsPub()+'/game';let n=0;try{const M=await (await fetch(base+'/m.json')).json()||{};
-    for(const [id,g] of Object.entries(M)){if(!g||g.tour||!g.s||g.s.end)continue;const ns={...g.s,n:(g.s.n||0)+1,end:1,win:'x',why:'Ustoz eski oʻyinlarni yopdi — turnir sahifasiga oʻting',lt:Date.now()};
+    let tid='';try{tid=((await (await fetch(base+'/tour.json')).json())||{}).id||''}catch(_){}
+    for(const [id,g] of Object.entries(M)){if(!g||!g.s||g.s.end||(g.tour&&id.startsWith('T'+tid+'_')))continue;const ns={...g.s,n:(g.s.n||0)+1,end:1,win:'x',why:'Ustoz eski oʻyinlarni yopdi — turnir sahifasiga oʻting',lt:Date.now()};
       await fetch(base+'/m/'+id+'/s.json',{method:'PUT',body:JSON.stringify(ns)});n++}
     await fetch(base+'/cur.json',{method:'DELETE'});await fetch(base+'/q.json',{method:'DELETE'})}catch(e){}return n}
 async function tourGo(){try{const base=tsPub()+'/game';const T=await (await fetch(base+'/tour.json')).json(),info=await (await fetch(base+'/info.json')).json()||{};
