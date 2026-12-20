@@ -787,7 +787,9 @@ function __gamePage(){
     if(e){e.textContent=(my?'⏱ Sizning vaqtingiz: ':'⏱ Raqib yurishiga: ')+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');e.style.color=left<=15?'#c3302f':'#1f45b5'}
     if(busy||Date.now()-seenAt<(my?MT:MT+3000))return;
     const idle=s.turn,other=idle==='w'?'b':'w';if(G.kind==='c'&&inCheck(s.bd,idle))return;
-    const ns={...s,n:s.n+1,turn:other,lt:Date.now(),last:[],skip:idle};delete ns.ep;G.s=ns;sel=null;path=[];seenN=ns.n;seenAt=Date.now();draw();W('/m/'+gid+'/s',ns).catch(()=>{})}
+    const sc=((s.sk||{})[idle]||0)+1;
+    if(sc>=4){const ln=idle==='w'?G.wn:G.bn,ns={...s,n:s.n+1,end:1,win:other,why:(ln||'Oʻyinchi')+' 4 marta ketma-ket yurmadi — avtomatik yutqazdi',lt:Date.now(),sk:{...(s.sk||{}),[idle]:sc}};G.s=ns;busy=true;draw();W('/m/'+gid+'/s',ns).then(()=>result(other)).catch(()=>{}).finally(()=>{busy=false});return}
+    const ns={...s,n:s.n+1,turn:other,lt:Date.now(),last:[],skip:idle,sk:{...(s.sk||{}),[idle]:sc}};delete ns.ep;G.s=ns;sel=null;path=[];seenN=ns.n;seenAt=Date.now();draw();W('/m/'+gid+'/s',ns).catch(()=>{})}
   /* ---- chizish va yurish ---- */
   function draw(){if(G.kind==='c')return drawC();const s=G.s,b=s.bd,my=s.turn===col&&!s.end,L=my?moves(b,col):[],opp=col==='w'?'b':'w';
     const oN=col==='w'?G.bn:G.wn;let cand=[];
@@ -803,7 +805,7 @@ function __gamePage(){
     let msg='';if(s.end){msg=s.win===col?'🏆 Siz yutdingiz!':s.win==='x'?'🤝 Durang':'😔 Siz yutqazdingiz';msg+=s.why?`<div class="sm">${esc(s.why)}</div>`:''}
     else msg=my?(L.some(m=>m.st[0].cap)?'Sizning navbatingiz — <span style="color:#c3302f">urish majburiy!</span>':'Sizning navbatingiz'):'Raqib oʻylayapti…';
     const late=!s.end&&!my&&Date.now()-(s.lt||0)>180000;
-    box.innerHTML=`<div id="gclk" class="sm" style="text-align:center;font-weight:700;font-size:16px"></div>${!s.end&&s.skip?`<div class="sm" style="text-align:center;color:#b26a00">⏱ ${s.skip===col?'Siz 90 soniya ichida yurmadingiz — navbat raqibga oʻtdi':'Raqib 90 soniya ichida yurmadi — navbat sizga oʻtdi'}</div>`:''}<div class="pl"><span class="dot" style="background:${opp==='w'?'#fbf7ee':'#2b2b2b'}"></span>${esc(oN)} <span class="sm">(${cnt(opp)} ta)</span>${!my&&!s.end?'<span class="turn">yurmoqda</span>':''}</div>
+    box.innerHTML=`<div id="gclk" class="sm" style="text-align:center;font-weight:700;font-size:16px"></div>${!s.end&&s.skip?`<div class="sm" style="text-align:center;color:#b26a00">⏱ ${s.skip===col?'Siz 90 soniya ichida yurmadingiz — navbat raqibga oʻtdi':'Raqib 90 soniya ichida yurmadi — navbat sizga oʻtdi'}<br>Ketma-ket yurmaslik: ${(s.sk||{})[s.skip]||1}/3 · 4-marta yurmasa avtomatik yutqazadi</div>`:''}<div class="pl"><span class="dot" style="background:${opp==='w'?'#fbf7ee':'#2b2b2b'}"></span>${esc(oN)} <span class="sm">(${cnt(opp)} ta)</span>${!my&&!s.end?'<span class="turn">yurmoqda</span>':''}</div>
       <div class="bd" id="bd">${h}</div>
       <div class="pl"><span class="dot" style="background:${col==='w'?'#fbf7ee':'#2b2b2b'}"></span>${esc(myName)} (siz) <span class="sm">(${cnt(col)} ta)</span>${my?'<span class="turn">navbatingiz</span>':''}</div>
       <div class="msg">${msg}</div>
@@ -819,7 +821,7 @@ function __gamePage(){
     if($('#gclaim'))$('#gclaim').onclick=()=>finish(col,'Raqib 3 daqiqa yurmadi')}
   async function send(mv){const s=G.s,b=apply(s.bd,mv,col),opp=col==='w'?'b':'w';
     const last=[mv.fr[0]*8+mv.fr[1],...mv.st.map(x=>x.to[0]*8+x.to[1])];
-    const ns={n:s.n+1,bd:b,turn:opp,lt:Date.now(),last};
+    const ns={n:s.n+1,bd:b,turn:opp,lt:Date.now(),last,sk:{...(s.sk||{}),[col]:0}};
     if(!moves(b,opp).length){ns.end=1;ns.win=col;ns.why=b.flat().some(p=>own(p,opp))?'Raqibning yurishga joyi qolmadi':'Raqibning hamma donalari urildi'}
     G.s=ns;sel=null;path=[];draw();
     try{await W('/m/'+gid+'/s',ns);if(ns.end)await result(ns.win)}catch(_){alert('Internet uzildi — yurish yuborilmadi. Sahifani yangilang.')}}
@@ -831,7 +833,7 @@ function __gamePage(){
     let msg='';if(s.end){msg=s.win===col?'🏆 Siz yutdingiz!':s.win==='x'?'🤝 Durang':'😔 Siz yutqazdingiz';msg+=s.why?`<div class="sm">${esc(s.why)}</div>`:''}
     else msg=my?(ck?'<span style="color:#c3302f">Shoh! (shohingiz xavf ostida)</span> — navbatingiz':'Sizning navbatingiz'):'Raqib oʻylayapti…';
     const late=!s.end&&!my&&Date.now()-(s.lt||0)>180000;
-    box.innerHTML=`<div id="gclk" class="sm" style="text-align:center;font-weight:700;font-size:16px"></div>${!s.end&&s.skip?`<div class="sm" style="text-align:center;color:#b26a00">⏱ ${s.skip===col?'Siz 90 soniya ichida yurmadingiz — navbat raqibga oʻtdi':'Raqib 90 soniya ichida yurmadi — navbat sizga oʻtdi'}</div>`:''}<div class="pl">${opp==='w'?'♔':'♚'} ${esc(oN)}${!my&&!s.end?' <span class="turn">yurmoqda</span>':''}</div><div class="bd" id="bd">${h}</div>
+    box.innerHTML=`<div id="gclk" class="sm" style="text-align:center;font-weight:700;font-size:16px"></div>${!s.end&&s.skip?`<div class="sm" style="text-align:center;color:#b26a00">⏱ ${s.skip===col?'Siz 90 soniya ichida yurmadingiz — navbat raqibga oʻtdi':'Raqib 90 soniya ichida yurmadi — navbat sizga oʻtdi'}<br>Ketma-ket yurmaslik: ${(s.sk||{})[s.skip]||1}/3 · 4-marta yurmasa avtomatik yutqazadi</div>`:''}<div class="pl">${opp==='w'?'♔':'♚'} ${esc(oN)}${!my&&!s.end?' <span class="turn">yurmoqda</span>':''}</div><div class="bd" id="bd">${h}</div>
       <div class="pl">${col==='w'?'♔':'♚'} ${esc(myName)} (siz)${my?' <span class="turn">navbatingiz</span>':''}</div><div class="msg">${msg}</div>
       ${s.end?(G.tour?tourEndH(s):'<button id="gagain">🎲 Yana oʻynash</button>'):`<button class="gr" id="gres">🏳 Taslim boʻlish</button>`}`;
     if(s.end&&G.tour)tourWait(s);
@@ -842,7 +844,7 @@ function __gamePage(){
     if($('#gres'))$('#gres').onclick=e=>{if(e.target.dataset.c!=='1'){e.target.dataset.c='1';e.target.textContent='Rostdan taslim boʻlasizmi? Yana bir bosing';return}finish(opp,(myName||'Raqib')+' taslim boʻldi')};
     if($('#gclaim'))$('#gclaim').onclick=()=>finish(col,'Raqib 3 daqiqa yurmadi')}
   async function sendC(m){const s=G.s,opp=col==='w'?'b':'w',a=capply(s,m);
-    const ns={n:s.n+1,bd:a.bd,cr:a.cr,ep:a.ep,turn:opp,lt:Date.now(),last:[m.fr[0]*8+m.fr[1],m.to[0]*8+m.to[1]]};if(!ns.ep)delete ns.ep;
+    const ns={n:s.n+1,bd:a.bd,cr:a.cr,ep:a.ep,turn:opp,lt:Date.now(),last:[m.fr[0]*8+m.fr[1],m.to[0]*8+m.to[1]],sk:{...(s.sk||{}),[col]:0}};if(!ns.ep)delete ns.ep;
     if(!cmoves(ns,opp).length){ns.end=1;if(inCheck(ns.bd,opp)){ns.win=col;ns.why='Mat!'}else{ns.win='x';ns.why='Pat — raqibning yurishga joyi yoʻq'}}
     else if(onlyKings(ns.bd)){ns.end=1;ns.win='x';ns.why='Mat qilish uchun donalar yetmaydi'}
     G.s=ns;sel=null;draw();
