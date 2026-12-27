@@ -1144,6 +1144,7 @@ function remTick(){
   if(!NOENG()&&(S.tests||[]).some(t=>!t.arch&&t.open&&Date.now()<t.dueMs+86400000))tsFetchAll(true).then(tsCloseDue);
   if(NOENG())return;
   if(inactive)return;
+  try{wpTick()}catch(e){}
   const now=Date.now();let ch=false;
   for(const w of S.hw){
     /* eslatma: oxirgi oʻtgan eslatma vaqti hali yuborilmagan boʻlsa — yuboramiz (robot kechiksa ham), oldingilari «yuborildi» deb belgilanadi, ketma-ket toʻplanib ketmaydi */
@@ -1376,25 +1377,20 @@ async function backup(){
   try{await tg('sendDocument',null,f);toast('Zaxira Telegramingizga yuborildi')}catch(e){toast('Yuborilmadi: '+e.message)}
 }
 
-/* ---------- Ish reja (kitoblar) ---------- */
-let plEdit=null,plBusy='',plOpenS={};
-function plBooks(){
-  if(!Array.isArray(S.books)){S.books=[];
-    if(S.plans&&typeof S.plans==='object')for(const [g,p] of Object.entries(S.plans)){if(!p||!p.topics)continue;
-      const sids=S.students.filter(s=>s.group===g).map(s=>s.id);S.books.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:p.name||'Ish reja',topics:p.topics,group:g,start:p.start||today(),sids,off:Object.fromEntries(sids.map(id=>[id,Math.max(0,p.off||0)]))})}}
-  return S.books}
-const plPresent=v=>v&&v.s&&v.s!=='y';
-function plStu(b,sid){
-  const days=Object.keys(S.att||{}).filter(d=>d>=(b.start||'0000')&&d<=today()).sort();
-  const pres=days.filter(d=>plPresent((S.att[d]||{})[sid])),abs=days.filter(d=>((S.att[d]||{})[sid]||{}).s==='y');
-  const off=(b.off||{})[sid]||0,N=b.topics.length;
-  const done=Math.max(0,Math.min(N,pres.length+off));
-  const todayT=pres.includes(today())&&done>0?done-1:null;
-  const hist=[];pres.forEach((d,i)=>{const t=i+off;if(t>=0&&t<N)hist.push({d,t})});
-  return {done,next:done<N?done:null,todayT,abs:abs.length,hist,N};
-}
-function plSetNext(b,sid,t){const r=plStu(b,sid);b.off??={};b.off[sid]=((b.off[sid]||0)+(t-r.done))}
-function plStuBook(sid){return plBooks().find(b=>b.sids.includes(sid))}
+/* ---------- Ish reja: kitoblar, kunlik va haftalik reja ---------- */
+let plView='kun',plEdit=null,plBusy=false,plW=null,plDay=null,plConfirm='';
+const plLib=()=>{if(!Array.isArray(S.books))S.books=[];return S.books};
+const plD=()=>(S.dplans??=[]),plWk=()=>(S.wplans??=[]);
+const plBook=id=>plLib().find(b=>b.id===id);
+const plWeekTxt=m=>{const e=addDays(m,6);return `${dayName(m)} – ${dayName(e)}`};
+function plWeekMsg(p,s){const b=plBook(p.book);if(!b)return '';
+  return `📚 Haftalik ish reja (${plWeekTxt(p.week)})\n\nHurmatli ota-ona! Farzandingiz ${s.name} shu hafta quyidagi mavzularni 100% mukammal oʻrganishi kerak:\n\n`+p.ts.map((t,i)=>`${i+1}) ${b.topics[t]}`).join('\n')+`\n\n📘 ${b.name}\nIltimos, uyda ham nazorat qiling. Hafta oxirida bilimi tekshiriladi.`}
+function plDayMsg(p,s){const b=plBook(p.book);if(!b)return '';
+  return `📖 Bugungi dars mavzusi (${dayName(p.date)})\n\nFarzandingiz ${s.name} bugun «${b.topics[p.t]}» mavzusini oʻrganadi.\n📘 ${b.name}`}
+function plSendWeek(p){let n=0;for(const id of p.sids){const s=byId(id);if(s)n+=notify(id,plWeekMsg(p,s),'wp|'+p.id)}p.sent=Date.now();save();return n}
+function wpTick(){const mon=mondayOf(today());let ch=false;
+  for(const p of plWk())if(p.week===mon&&!p.sent&&p.auto!==false&&(today()>mon||hm()>='08:00')){plSendWeek(p);ch=true}
+  if(ch)save()}
 // PDF dan mavzularni ajratish
 async function plExtract(file){
   const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
@@ -1438,67 +1434,96 @@ async function plExtract(file){
   if(toc.length>=3)return {topics:toc.slice(0,400),how:'Mundarija sahifasidan'};
   return {topics:[],how:''};
 }
-function plEditor(){const e=plEdit,n=e.text.split('\n').filter(x=>x.trim()).length,SL=S.students.filter(s=>s.group===e.g).sort((a,b)=>a.name.localeCompare(b.name));
-  return `<div class="card"><b>📒 ${esc(e.g)} — kitob / ish reja</b>${e.how?`<div class="small">✅ ${esc(e.how)} ${n} ta mavzu topildi. Tekshirib chiqing: keraksizini oʻchiring, yetishmaganini qoʻshing (har qatorda bitta mavzu).</div>`:`<div class="small">${e.scan?'⚠️ Bu PDF skanerlangan (rasm) — ichidan matn oʻqib boʻlmadi. ':e.fromPdf?'⚠️ PDF ichidan mavzular topilmadi. ':''}Mavzularni har qatorga bittadan yozing yoki nusxalab qoʻying.</div>`}
-    <label class="small">Kitob nomi<input id="plname" value="${esc(e.name)}" style="width:100%"></label>
-    <label class="small">Mavzular (${n} ta)<textarea id="pltext" rows="12" style="width:100%;font-size:14px">${esc(e.text)}</textarea></label>
-    <div style="margin-top:10px"><b>Bu kitobni qaysi oʻquvchilar bajaradi?</b></div>
-    <div class="small">Belgilang. Har bir oʻquvchi faqat bitta kitobda boʻladi — boshqa kitobdagi oʻquvchini belgilasangiz, u shu kitobga oʻtadi.</div>
-    ${SL.map(s=>{const ob=plStuBook(s.id),on=e.sel.has(s.id);return `<label class="res" style="cursor:pointer;align-items:center;gap:8px"><input type="checkbox" class="plck" data-id="${s.id}" ${on?'checked':''} style="width:22px;height:22px;min-height:0;flex:none"><span style="flex:1">${esc(s.name)}${ob&&ob.id!==e.id?`<span class="small"> · hozir: ${esc(ob.name)}</span>`:''}</span></label>`}).join('')||'<div class="small">Bu guruhda oʻquvchi yoʻq.</div>'}
-    <label class="small" style="margin-top:10px;display:block">Qaysi kundan hisoblansin? (shu kundan boshlab oʻquvchi kelgan har bir dars — bitta mavzu)<input id="plstart" type="date" value="${esc(e.start)}"></label>
-    <label class="small">${e.id?'Yangi qoʻshilgan':'Belgilangan'} oʻquvchilar nechanchi mavzudan boshlaydi?<input id="plfrom" type="number" min="1" value="1" style="width:90px"></label>
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" data-act="plsave">Saqlash</button><button data-act="plcancel">Bekor qilish</button></div></div>`}
+function plSeg(){const b=(k,t)=>`<button class="${plView===k?'pri':''}" style="flex:1;min-height:42px" data-act="plview" data-v="${k}">${t}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:12px">${b('kun','📅 Kunlik')}${b('hafta','🗓 Haftalik')}${b('kitob','📚 Kitoblar')}</div>`}
+function plStuPicker(sel){const gs=allGroups();
+  return gs.map(g=>{const L=S.students.filter(s=>s.group===g).sort((a,b)=>a.name.localeCompare(b.name));if(!L.length)return '';
+    return `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(g)}</b><button style="min-height:32px" data-act="plgall" data-v="${esc(g)}">Hammasini belgilash</button></div>`+
+      L.map(s=>`<label class="res" style="cursor:pointer;align-items:center;gap:8px"><input type="checkbox" class="plck" data-g="${esc(g)}" data-id="${s.id}" ${sel.has(s.id)?'checked':''} style="width:22px;height:22px;min-height:0;flex:none"><span style="flex:1">${esc(s.name)}</span></label>`).join('')+`</div>`}).join('')||'<div class="small">Hali oʻquvchi yoʻq.</div>'}
+function plNames(ids){const n=ids.map(id=>byId(id)?.name).filter(Boolean);return n.length?esc(n.join(', ')):'—'}
+function plEditorV(){const e=plEdit;
+  if(e.kind==='book'){const n=e.text.split('\n').filter(x=>x.trim()).length;
+    return `<div class="card"><b>📚 Kitob</b>${e.how?`<div class="small">✅ ${esc(e.how)} ${n} ta mavzu topildi. Tekshirib chiqing: keraksizini oʻchiring, yetishmaganini qoʻshing (har qatorda bitta mavzu).</div>`:`<div class="small">${e.scan?'⚠️ Bu PDF skanerlangan (rasm) — ichidan matn oʻqib boʻlmadi. ':e.fromPdf?'⚠️ PDF ichidan mavzular topilmadi. ':''}Mavzularni har qatorga bittadan yozing yoki nusxalab qoʻying.</div>`}
+      <label class="small">Kitob nomi<input id="plname" value="${esc(e.name)}" style="width:100%"></label>
+      <label class="small">Mavzular (${n} ta)<textarea id="pltext" rows="14" style="width:100%;font-size:14px">${esc(e.text)}</textarea></label>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" data-act="plbsave">Saqlash</button><button data-act="plcancel">Bekor qilish</button></div></div>`}
+  const W=e.kind==='hafta',b=plBook(e.book),title=W?'🗓 Haftalik ish reja':'📅 Kunlik ish reja';
+  const stepTxt=['','1. Kitobni tanlang','2. '+(W?'Shu hafta oʻrganiladigan mavzularni belgilang (bir nechta)':'Bugungi mavzuni tanlang (bitta)'),'3. Bu reja qaysi oʻquvchilar uchun?'][e.step];
+  let h=`<div class="card"><b>${title}</b><div class="small" style="margin:4px 0 8px">${stepTxt}</div>`;
+  if(e.step===1){const L=plLib();h+=L.length?L.map(x=>`<button class="card wide" style="text-align:left;margin:6px 0;display:block" data-act="plpickb" data-v="${x.id}"><b>📘 ${esc(x.name)}</b><div class="small">${x.topics.length} ta mavzu</div></button>`).join(''):`<div class="small">Avval «📚 Kitoblar» boʻlimida kitob (PDF) qoʻshing.</div>`;
+    h+=`<div style="display:flex;gap:8px;margin-top:8px"><button data-act="plcancel">Bekor qilish</button></div>`}
+  if(e.step===2){const used=new Set((W?plWk():plD()).filter(p=>p.book===b.id&&p.id!==e.id).flatMap(p=>W?p.ts:[p.t]));
+    h+=`<div class="small">📘 ${esc(b.name)}${W?` · tanlandi: <b>${e.ts.size}</b> ta`:''}</div><div style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px">`+
+      b.topics.map((t,i)=>{const on=e.ts.has(i);return `<div class="res" style="cursor:pointer;align-items:flex-start;${on?'background:var(--soft,#eef3ff)':''}" data-act="plpickt" data-n="${i}"><span style="flex:none;width:26px">${on?(W?'☑️':'🔘'):(W?'⬜':'⚪')}</span><span style="flex:1">${esc(t)}${used.has(i)?'<span class="small"> · oldin rejada boʻlgan</span>':''}</span></div>`}).join('')+`</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" data-act="plnext" ${e.ts.size?'':'disabled'}>Keyingi: oʻquvchilar ▶</button>${e.id?'':'<button data-act="plback">◀ Kitobni oʻzgartirish</button>'}<button data-act="plcancel">Bekor qilish</button></div>`}
+  if(e.step===3){const ts=[...e.ts].sort((a,b)=>a-b);
+    h+=`<div class="small">📘 ${esc(b.name)}</div><div style="margin:4px 0 6px">${ts.map(i=>`• ${esc(b.topics[i])}`).join('<br>')}</div>`;
+    if(W){const mon=mondayOf(today());h+=`<label class="small">Qaysi hafta?<select id="plweek">${[0,7,14].map(k=>{const m=addDays(mon,k);return `<option value="${m}" ${m===e.week?'selected':''}>${k?k===7?'Keyingi hafta':'2 hafta keyin':'Shu hafta'}: ${plWeekTxt(m)}</option>`}).join('')}</select></label>
+      <label class="res" style="cursor:pointer;gap:8px;align-items:center"><input type="checkbox" id="plauto" ${e.auto!==false?'checked':''} style="width:22px;height:22px;min-height:0;flex:none"><span class="small">Ota-onalarga Telegram orqali yuborilsin — hafta boshida (dushanba soat 8:00 da) avtomatik. Shu hafta uchun boʻlsa — darhol.</span></label>`}
+    else h+=`<label class="small">Qaysi kun?<input id="pldate" type="date" value="${esc(e.date)}"></label>
+      <label class="res" style="cursor:pointer;gap:8px;align-items:center"><input type="checkbox" id="plnotify" ${e.notify?'checked':''} style="width:22px;height:22px;min-height:0;flex:none"><span class="small">Ota-onalarga bugungi mavzuni Telegram orqali yuborish</span></label>`;
+    h+=`<div style="margin-top:8px"><b>Oʻquvchilar</b></div>`+plStuPicker(e.sel)+`
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="pri" data-act="plsave">Saqlash</button><button data-act="plstep2">◀ Mavzular</button><button data-act="plcancel">Bekor qilish</button></div>`}
+  return h+`</div>`}
 function vPlan(){
-  const B=plBooks(),gs=groups().filter(g=>!grp||g===grp);
-  let h=`<div class="card"><b>📒 Ish reja</b><div class="small">Kitob (PDF) ni bir marta yuklang — ichidagi mavzular avtomatik chiqadi. Keyin shu kitobni bajaradigan oʻquvchilarni belgilang: bitta guruhda har xil kitob boʻlishi mumkin. Oʻquvchi darsga kelgan har bir kun keyingi mavzuga oʻtadi, kelmagan kuni oʻsha mavzuda qoladi. Mavzuni oʻzingiz ham tanlashingiz mumkin.</div></div>`;
-  if(plEdit)return h+plEditor();
-  if(!gs.length)return h+`<div class="card small">Avval guruh va oʻquvchi qoʻshing.</div>`;
-  for(const g of gs){const SL=S.students.filter(s=>s.group===g).sort((a,b)=>a.name.localeCompare(b.name)),GB=B.filter(b=>b.group===g);
-    const none=SL.filter(s=>!plStuBook(s.id));
-    h+=`<div class="card"><div class="top"><div><div class="nm">${esc(g)}</div><div class="small">${SL.length} ta oʻquvchi · ${GB.length} ta kitob</div></div></div>`;
-    for(const b of GB){const ss=SL.filter(s=>b.sids.includes(s.id));
-      h+=`<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>📘 ${esc(b.name)}</b><span class="small">${b.topics.length} ta mavzu · ${ss.length} oʻquvchi</span></div>`;
-      h+=ss.length?ss.map(s=>{const r=plStu(b,s.id),pct=r.N?Math.round(r.done/r.N*100):0,op=plOpenS[b.id+'|'+s.id];
-        return `<div class="res" style="flex-direction:column;align-items:stretch;gap:4px">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="nm">${esc(s.name)}</span><span class="small">${r.done}/${r.N}</span></div>
-          <div style="background:var(--line);border-radius:99px;height:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--ok,#1b7a4b)"></div></div>
-          ${r.todayT!=null?`<div class="small">📍 Bugun: <b>${esc(b.topics[r.todayT])}</b></div>`:''}
-          <div class="small">${r.next!=null?`▶️ ${r.todayT!=null?'Keyingi':'Navbatdagi'}: <b>${esc(b.topics[r.next])}</b>`:'🏁 Kitob tugatildi'}${r.abs?` · ❌ ${r.abs} ta dars qoldirgan`:''}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><button style="min-height:34px" data-act="plmv" data-v="${b.id}" data-id="${s.id}" data-n="-1">◀ Orqaga</button><button style="min-height:34px" data-act="plmv" data-v="${b.id}" data-id="${s.id}" data-n="1">Oldinga ▶</button><button style="min-height:34px" data-act="plsopen" data-v="${b.id}" data-id="${s.id}">${op?'Yopish':'📋 Mavzuni tanlash'}</button></div>
-          ${op?`<div style="max-height:320px;overflow:auto;border-top:1px solid var(--line);margin-top:4px">${b.topics.map((t,i)=>{const x=r.hist.find(x=>x.t===i);return `<div class="res" style="cursor:pointer;align-items:flex-start" data-act="plpick" data-v="${b.id}" data-id="${s.id}" data-n="${i}"><span style="flex:none;width:24px">${i<r.done?'✅':i===r.next?'▶️':'⬜'}</span><span style="flex:1">${esc(t)}${x?`<span class="small"> · ${dayName(x.d)}</span>`:''}</span></div>`}).join('')}</div><div class="small">Mavzuni bossangiz — u shu oʻquvchining navbatdagi mavzusi boʻladi.</div>`:''}
-        </div>`}).join(''):'<div class="small" style="margin-top:6px">Bu kitobga hali oʻquvchi biriktirilmagan — «Oʻquvchilar va mavzular» ni bosing.</div>';
-      h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button data-act="pledit" data-v="${b.id}">👥 Oʻquvchilar va mavzular</button><button class="danger" data-act="pldel" data-v="${b.id}">${confirmDel==='pl|'+b.id?'Rostdan oʻchirilsinmi? Yana bosing':'🗑 Oʻchirish'}</button></div></div>`}
-    if(none.length&&GB.length)h+=`<div class="small" style="margin-top:8px">⚠️ Kitob biriktirilmagan: ${none.map(s=>esc(s.name)).join(', ')}</div>`;
-    h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pri" data-act="plpdf" data-v="${esc(g)}" ${plBusy?'disabled':''}>${plBusy===g?'⏳ PDF oʻqilmoqda…':'📄 Kitob qoʻshish (PDF)'}</button><button data-act="plhand" data-v="${esc(g)}">✍️ Qoʻlda yozish</button></div></div>`}
-  return h;
-}
-function plSel(){const s=new Set();document.querySelectorAll('.plck').forEach(c=>{if(c.checked)s.add(c.dataset.id)});return s}
+  let h=`<div class="card"><b>📒 Ish reja</b><div class="small">Kitob (PDF) ni bir marta yuklang — mavzular avtomatik chiqadi. <b>Kunlik reja</b>: kitob → bugungi bitta mavzu → oʻquvchilar. <b>Haftalik reja</b>: kitob → shu hafta mukammal oʻrganiladigan bir nechta mavzu → oʻquvchilar; hafta boshida ota-onalarga Telegram orqali boradi.</div></div>`;
+  if(plEdit)return h+plEditorV();
+  h+=plSeg();
+  if(plView==='kitob'){const L=plLib();
+    h+=`<div class="card"><b>📚 Kitoblar</b>`+(L.length?L.map(b=>`<div class="res" style="align-items:center;flex-wrap:wrap;gap:6px"><div style="flex:1"><div class="nm">📘 ${esc(b.name)}</div><div class="small">${b.topics.length} ta mavzu</div></div><button style="min-height:34px" data-act="plbedit" data-v="${b.id}">✏️</button><button class="danger" style="min-height:34px" data-act="plbdel" data-v="${b.id}">${plConfirm==='b'+b.id?'Rostdan?':'🗑'}</button></div>`).join(''):'<div class="small">Hali kitob yoʻq.</div>')+
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pri" data-act="plpdf" ${plBusy?'disabled':''}>${plBusy?'⏳ PDF oʻqilmoqda…':'📄 Kitob qoʻshish (PDF)'}</button><button data-act="plhand">✍️ Qoʻlda yozish</button></div></div>`;return h}
+  if(!plLib().length)return h+`<div class="card"><div class="small">Avval kitob qoʻshing.</div><button class="pri" style="margin-top:8px" data-act="plview" data-v="kitob">📚 Kitoblarga oʻtish</button></div>`;
+  if(plView==='kun'){const d=plDay||today(),L=plD().filter(p=>p.date===d);
+    h+=`<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">📅 ${dayName(d)}${d===today()?' (bugun)':''}</b><input id="plday" type="date" value="${d}"></div>`+
+      (L.length?L.map(p=>{const b=plBook(p.book);return `<div class="res" style="flex-direction:column;align-items:stretch;gap:3px"><div><b>${esc(b?b.topics[p.t]:'?')}</b></div><div class="small">📘 ${esc(b?.name||'')} · ${p.sids.length} ta oʻquvchi: ${plNames(p.sids)}</div>${p.sent?`<div class="small">✅ Ota-onalarga yuborildi</div>`:''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button style="min-height:34px" data-act="pledit" data-v="${p.id}">✏️ Tahrirlash</button>${p.sent?'':`<button style="min-height:34px" data-act="pldsend" data-v="${p.id}">📨 Ota-onaga yuborish</button>`}<button class="danger" style="min-height:34px" data-act="pldel" data-v="${p.id}">${plConfirm==='d'+p.id?'Rostdan?':'🗑'}</button></div></div>`}).join(''):'<div class="small" style="margin-top:6px">Bu kunga reja tuzilmagan.</div>')+
+      `<button class="pri wide" style="margin-top:10px" data-act="plnew" data-v="kun">+ Kunlik reja tuzish</button></div>`}
+  if(plView==='hafta'){const m=plW||mondayOf(today()),L=plWk().filter(p=>p.week===m),cur=m===mondayOf(today());
+    h+=`<div class="card"><div style="display:flex;gap:6px;align-items:center"><button style="min-height:36px" data-act="plwk" data-n="-7">◀</button><b style="flex:1;text-align:center">🗓 ${plWeekTxt(m)}${cur?' (shu hafta)':''}</b><button style="min-height:36px" data-act="plwk" data-n="7">▶</button></div>`+
+      (L.length?L.map(p=>{const b=plBook(p.book);return `<div class="res" style="flex-direction:column;align-items:stretch;gap:3px"><div class="small">📘 ${esc(b?.name||'')} · ${p.ts.length} ta mavzu</div><div>${p.ts.map((t,i)=>`${i+1}) ${esc(b?b.topics[t]:'?')}`).join('<br>')}</div><div class="small">👥 ${p.sids.length} ta oʻquvchi: ${plNames(p.sids)}</div>
+        <div class="small">${p.sent?`✅ Ota-onalarga yuborildi (${dayName(new Date(p.sent).toLocaleDateString('sv'))})`:p.auto===false?'Avtomatik yuborish oʻchirilgan':`⏳ ${dayName(p.week)} soat 8:00 da avtomatik yuboriladi`}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button style="min-height:34px" data-act="pledit" data-v="${p.id}">✏️ Tahrirlash</button><button style="min-height:34px" data-act="plwsend" data-v="${p.id}">📨 ${p.sent?'Qayta yuborish':'Hozir yuborish'}</button><button class="danger" style="min-height:34px" data-act="pldel" data-v="${p.id}">${plConfirm==='d'+p.id?'Rostdan?':'🗑'}</button></div></div>`}).join(''):'<div class="small" style="margin-top:6px">Bu haftaga reja tuzilmagan.</div>')+
+      `<button class="pri wide" style="margin-top:10px" data-act="plnew" data-v="hafta">+ Haftalik reja tuzish</button></div>`}
+  return h}
 function plClick(a,b){
-  const v=b.dataset.v,id=b.dataset.id,bk=()=>plBooks().find(x=>x.id===v);
-  if(a==='plpdf'){window._plG=v;pickFile('plfile');return true}
-  if(a==='plhand'){plEdit={g:v,name:'',text:'',start:today(),sel:new Set()};render();return true}
-  if(a==='pledit'){const x=bk();plEdit={id:x.id,g:x.group,name:x.name,text:x.topics.join('\n'),start:x.start,sel:new Set(x.sids)};render();return true}
+  const v=b.dataset.v,n=+b.dataset.n,e=plEdit;
+  if(a==='plview'){plView=v;plConfirm='';render();return true}
+  if(a==='plpdf'){pickFile('plfile');return true}
+  if(a==='plhand'){plEdit={kind:'book',name:'',text:''};render();return true}
+  if(a==='plbedit'){const x=plBook(v);plEdit={kind:'book',id:x.id,name:x.name,text:x.topics.join('\n')};render();return true}
+  if(a==='plbsave'){const T=$('#pltext').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!T.length){toast('Kamida bitta mavzu yozing');return true}
+    let x=e.id?plBook(e.id):null;if(!x){x={id:'b'+Date.now().toString(36)};plLib().push(x)}x.name=$('#plname').value.trim()||'Kitob';x.topics=T;
+    plEdit=null;plView='kitob';save();render();toast(`✅ ${x.name}: ${T.length} ta mavzu`);return true}
+  if(a==='plbdel'){if(plConfirm!=='b'+v){plConfirm='b'+v;render();return true}plConfirm='';S.books=plLib().filter(x=>x.id!==v);S.dplans=plD().filter(p=>p.book!==v);S.wplans=plWk().filter(p=>p.book!==v);save();render();toast('Kitob oʻchirildi');return true}
   if(a==='plcancel'){plEdit=null;render();return true}
-  if(a==='plsave'){const e=plEdit,T=$('#pltext').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!T.length){toast('Kamida bitta mavzu yozing');return true}
-    const sel=[...plSel()],B=plBooks(),start=$('#plstart').value||today(),from=Math.max(1,+($('#plfrom')?.value||1));
-    if(!sel.length){toast('Kitobni bajaradigan oʻquvchilarni belgilang');return true}
-    let x=e.id?B.find(q=>q.id===e.id):null;
-    if(!x){x={id:'b'+Date.now().toString(36),group:e.g,off:{},sids:[]};B.push(x)}
-    const old=new Set(x.sids);x.name=$('#plname').value.trim()||'Kitob';x.topics=T;x.start=start;x.off??={};
-    for(const q of B)if(q!==x)q.sids=q.sids.filter(s=>!sel.includes(s));
-    x.sids=sel;for(const s of sel)if(!old.has(s)){x.off[s]=Math.min(from-1,T.length)}
-    plEdit=null;save();render();toast(`✅ ${x.name}: ${T.length} ta mavzu, ${sel.length} ta oʻquvchi`);return true}
-  if(a==='plmv'){const x=bk(),r=plStu(x,id);plSetNext(x,id,Math.max(0,Math.min(r.N,r.done+ +b.dataset.n)));save();render();return true}
-  if(a==='plpick'){const x=bk();plSetNext(x,id,+b.dataset.n);plOpenS[v+'|'+id]=false;save();render();toast('Navbatdagi mavzu belgilandi');return true}
-  if(a==='plsopen'){plOpenS[v+'|'+id]=!plOpenS[v+'|'+id];render();return true}
-  if(a==='pldel'){if(confirmDel!=='pl|'+v){confirmDel='pl|'+v;render();return true}confirmDel=null;S.books=plBooks().filter(x=>x.id!==v);save();render();toast('Kitob oʻchirildi');return true}
-  return false;
-}
-async function plFile(f){const g=window._plG;if(!f||!g)return;plBusy=g;render();
-  const nm=f.name.replace(/\.pdf$/i,'').replace(/[_]+/g,' ');
-  try{const r=await plExtract(f);plEdit={g,name:nm,text:r.topics.join('\n'),start:today(),sel:new Set(),how:r.topics.length?r.how:'',scan:r.scan,fromPdf:true}}
-  catch(e){plEdit={g,name:nm,text:'',start:today(),sel:new Set(),fromPdf:true};toast('PDF ni oʻqib boʻlmadi — mavzularni qoʻlda yozing')}
-  plBusy='';render()}
+  if(a==='plnew'){const g=grp;plEdit={kind:v,step:plLib().length===1?2:1,book:plLib().length===1?plLib()[0].id:null,ts:new Set(),sel:new Set(g?S.students.filter(s=>s.group===g).map(s=>s.id):[]),date:plDay||today(),week:plW||(new Date().getDay()===0?addDays(mondayOf(today()),7):mondayOf(today())),notify:false,auto:true};render();return true}
+  if(a==='plpickb'){e.book=v;e.ts=new Set();e.step=2;render();return true}
+  if(a==='plback'){e.step=1;render();return true}
+  if(a==='plpickt'){if(e.kind==='kun')e.ts=new Set([n]);else e.ts.has(n)?e.ts.delete(n):e.ts.add(n);render();return true}
+  if(a==='plnext'){if(!e.ts.size)return true;e.step=3;render();return true}
+  if(a==='plstep2'){e.sel=plSelSet();if(e.kind==='kun'){e.date=$('#pldate').value||e.date;e.notify=$('#plnotify').checked}else{e.week=$('#plweek').value;e.auto=$('#plauto').checked}e.step=2;render();return true}
+  if(a==='plgall'){const L=[...document.querySelectorAll(`.plck[data-g="${CSS.escape(v)}"]`)],all=L.every(c=>c.checked);L.forEach(c=>c.checked=!all);b.textContent=all?'Hammasini belgilash':'Belgini olib tashlash';return true}
+  if(a==='plsave'){const sel=[...plSelSet()];if(!sel.length){toast('Oʻquvchilarni belgilang');return true}
+    if(e.kind==='kun'){const date=$('#pldate').value||today(),nt=$('#plnotify').checked;let p=e.id?plD().find(x=>x.id===e.id):null;
+      if(!p){p={id:'d'+Date.now().toString(36)};plD().push(p)}Object.assign(p,{date,book:e.book,t:[...e.ts][0],sids:sel});
+      plEdit=null;plDay=date;plView='kun';let k=0;if(nt){for(const id of sel){const s=byId(id);if(s)k+=notify(id,plDayMsg(p,s))}p.sent=Date.now()}
+      save();render();toast(nt?`✅ Saqlandi va ${k} ta ota-onaga yuborildi`:'✅ Kunlik reja saqlandi');return true}
+    const week=$('#plweek').value,auto=$('#plauto').checked;let p=e.id?plWk().find(x=>x.id===e.id):null;
+    if(!p){p={id:'w'+Date.now().toString(36)};plWk().push(p)}const changed=p.sent&&(p.ts+''!==[...e.ts].sort((a,b)=>a-b)+''||p.sids+''!==sel+'');
+    Object.assign(p,{week,book:e.book,ts:[...e.ts].sort((a,b)=>a-b),sids:sel,auto});if(changed)p.sent=0;
+    plEdit=null;plW=week;plView='hafta';save();if(auto&&!p.sent&&week<=mondayOf(today())){const k=plSendWeek(p);toast(`✅ Saqlandi va ${k} ta ota-onaga yuborildi`)}else toast(auto?'✅ Saqlandi — dushanba 8:00 da yuboriladi':'✅ Haftalik reja saqlandi');render();return true}
+  if(a==='pledit'){const d=plD().find(x=>x.id===v),w=plWk().find(x=>x.id===v),p=d||w;
+    plEdit={kind:d?'kun':'hafta',id:p.id,step:2,book:p.book,ts:new Set(d?[d.t]:w.ts),sel:new Set(p.sids),date:d?d.date:today(),week:w?w.week:mondayOf(today()),notify:false,auto:w?w.auto!==false:true};render();return true}
+  if(a==='pldel'){if(plConfirm!=='d'+v){plConfirm='d'+v;render();return true}plConfirm='';S.dplans=plD().filter(x=>x.id!==v);S.wplans=plWk().filter(x=>x.id!==v);save();render();toast('Reja oʻchirildi');return true}
+  if(a==='pldsend'){const p=plD().find(x=>x.id===v);let k=0;for(const id of p.sids){const s=byId(id);if(s)k+=notify(id,plDayMsg(p,s))}p.sent=Date.now();save();render();toast(`${k} ta ota-onaga yuborildi`);return true}
+  if(a==='plwsend'){const p=plWk().find(x=>x.id===v);const k=plSendWeek(p);render();toast(`${k} ta ota-onaga yuborildi`);return true}
+  if(a==='plwk'){plW=addDays(plW||mondayOf(today()),n);render();return true}
+  return false}
+function plSelSet(){const s=new Set();document.querySelectorAll('.plck').forEach(c=>{if(c.checked)s.add(c.dataset.id)});return s}
+async function plFile(f){if(!f)return;plBusy=true;render();const nm=f.name.replace(/\.pdf$/i,'').replace(/[_]+/g,' ');
+  try{const r=await plExtract(f);plEdit={kind:'book',name:nm,text:r.topics.join('\n'),how:r.topics.length?r.how:'',scan:r.scan,fromPdf:true}}
+  catch(e){plEdit={kind:'book',name:nm,text:'',fromPdf:true};toast('PDF ni oʻqib boʻlmadi — mavzularni qoʻlda yozing')}
+  plBusy=false;render()}
 
 /* ---------- Ko'rinishlar ---------- */
 const TABS=[['davomat','Davomat','<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'],
@@ -2536,6 +2561,7 @@ document.addEventListener('change',e=>{
   if(e.target.id==='hwdue')hwDue=e.target.value;
   if(e.target.id==='hwtime'){const n=normTime(e.target.value);hwTime=n||e.target.value;if(n)e.target.value=n}
   if(e.target.id==='coinMsg'){S.coinMsg=e.target.checked;save()}
+  if(e.target.id==='plday'){plDay=e.target.value||today();render();return}
   if(e.target.id==='plfile'){plFile(e.target.files[0]);return}
   if(e.target.id==='file'){const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!Array.isArray(d.students))throw 0;S=Object.assign(blank(),d);save();render();toast('Zaxira tiklandi')}).catch(()=>toast('Fayl notoʻgʻri'))}
 });
