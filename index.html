@@ -83,7 +83,7 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute);margin-bottom:10px}
 h2{font-size:17px;margin:18px 4px 8px}
 .mbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .mbar b{font-size:17px}
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(11,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(12,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:6}
 nav button{border:0;border-radius:0;background:none;min-height:62px;font-size:9.5px;letter-spacing:-.2px;white-space:nowrap;color:var(--mute);display:grid;place-items:center;gap:2px;padding:6px 0}
 nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--blue);font-weight:600}
@@ -878,7 +878,7 @@ const money=n=>String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const code=()=>{const a='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';const r=crypto.getRandomValues(new Uint8Array(10));for(const x of r)s+=a[x%a.length];return s};
 const KEY='markaz-v1';
-const blank=()=>({token:'',bot:'',teacherChat:null,teacherCode:code(),offset:0,coinMsg:true,students:[],parents:{},att:{},coins:[],pays:[],ended:{},outbox:[],sent:[],notes:{},hw:[],help:[],onl:{},sched:{},payDay:10,daily:true,sumTime:'20:00',sumSent:{},weekSent:{},monthSent:{},teachers:[],gTeacher:{},extraGroups:[],autoOn:true,rules:null,links:{},ltime:{},ltd:{},morning:{on:true,time:'06:00'},mornSent:{}});
+const blank=()=>({token:'',bot:'',teacherChat:null,teacherCode:code(),offset:0,coinMsg:true,students:[],parents:{},att:{},coins:[],pays:[],ended:{},outbox:[],sent:[],notes:{},hw:[],help:[],onl:{},sched:{},payDay:10,daily:true,sumTime:'20:00',sumSent:{},weekSent:{},monthSent:{},teachers:[],gTeacher:{},extraGroups:[],autoOn:true,rules:null,links:{},ltime:{},ltd:{},morning:{on:true,time:'06:00'},mornSent:{},plans:{}});
 let S;try{S=Object.assign(blank(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=blank()}
 if(!S.seededT){if(!S.teachers?.length)S.teachers=[{id:'t_firdavs',name:'Adilov Firdavs',h:null,admin:true},{id:'t_farrux',name:'Adilov Farrux',h:null}];S.seededT=1;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if(!S.seeded){S.extraGroups=[...new Set([...(S.extraGroups||[]),'Matematika 1','Matematika 2','Matematika 3','Matematika 4'])];S.seeded=1;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -1376,6 +1376,123 @@ async function backup(){
   try{await tg('sendDocument',null,f);toast('Zaxira Telegramingizga yuborildi')}catch(e){toast('Yuborilmadi: '+e.message)}
 }
 
+/* ---------- Ish reja ---------- */
+let plEdit=null,plOpen={},plBusy='';
+const plOf=g=>(S.plans||{})[g];
+const plStuds=g=>S.students.filter(s=>s.group===g).sort((a,b)=>a.name.localeCompare(b.name));
+function plHeld(g,p){
+  const ids=new Set(S.students.filter(s=>s.group===g).map(s=>s.id));
+  return Object.keys(S.att||{}).filter(d=>d>=(p.start||'0000')&&d<=today()&&Object.entries(S.att[d]||{}).some(([id,v])=>ids.has(id)&&v)).sort();
+}
+function plState(g){
+  const p=plOf(g);if(!p)return null;const T=p.topics||[],H=plHeld(g,p),off=p.off||0;
+  const L=H.map((d,i)=>({d,t:i+off})).filter(x=>x.t>=0&&x.t<T.length);
+  const next=Math.max(0,Math.min(T.length,H.length+off));
+  const todayL=L.find(x=>x.d===today());
+  return {p,T,H,L,next,todayL};
+}
+function plStu(st,sid){
+  const done=[],miss=[];
+  for(const x of st.L){const v=(S.att[x.d]||{})[sid];if(!v)continue;(v.s==='y'?miss:done).push(x)}
+  return {done,miss,last:done[done.length-1]};
+}
+async function plExtract(file){
+  const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  // 1) PDF ichidagi mundarija (bookmark)
+  try{const o=await doc.getOutline();if(o&&o.length){let it=o.map(x=>x.title);if(it.length<3)it=o.flatMap(x=>[x.title,...(x.items||[]).map(y=>y.title)]);it=it.map(t=>String(t||'').replace(/\s+/g,' ').trim()).filter(Boolean);if(it.length>=3)return {topics:it.slice(0,400),how:'PDF mundarijasidan'}}}catch(e){}
+  // 2) matn satrlari (ustunlar bilan)
+  const lines=[],tocLines=[];let chars=0;
+  const mkLines=items=>{const rows={};for(const it of items){const y=Math.round(it.transform[5]/3);(rows[y]??=[]).push(it)}
+    return Object.keys(rows).map(Number).sort((a,b)=>b-a).map(y=>{const r=rows[y].sort((a,b)=>a.transform[4]-b.transform[4]);let t='',px=null;
+      for(const it of r){const x=it.transform[4];if(px!==null&&x-px>2&&!t.endsWith(' '))t+=' ';t+=it.str;px=x+(it.width||0)}return t.replace(/\u00ad/g,'-').replace(/\s+/g,' ').trim()}).filter(Boolean)};
+  const endsNum=l=>/(\.{2,}\s*|[^\d\s.]\.|\s\.)\d{1,3}$/.test(l);
+  for(let pn=1;pn<=doc.numPages;pn++){const pg=await doc.getPage(pn),tc=await pg.getTextContent(),W=pg.getViewport({scale:1}).width;
+    const its=tc.items.filter(it=>it.str&&it.str.trim());its.forEach(it=>chars+=it.str.length);
+    const all=mkLines(its);lines.push(...all);
+    if(all.filter(l=>/\.{4,}/.test(l)).length>=5){const L0=mkLines(its.filter(it=>it.transform[4]<W*0.47)),R0=mkLines(its.filter(it=>it.transform[4]>=W*0.47));
+      if(L0.filter(endsNum).length>=3&&R0.filter(endsNum).length>=3)tocLines.push(...L0,...R0);else tocLines.push(...all)}}
+  if(chars<30)return {topics:[],how:'',scan:true};
+  const clean=t=>t.replace(/\s*\.{2,}\s*\d*\s*$/,'').replace(/\s*\.\s*\d{1,3}\s*$/,'').replace(/([a-zʻ‘’'])\.\d{1,3}$/i,'$1').replace(/\s+\d{1,3}$/,'').replace(/^[\s.:–—-]+|[\s.:–—-]+$/g,'').trim();
+  const P=[
+    [/^(\d{1,3})\s*([-–—])?\s*(dars|mavzu|урок|тема)\b[\s.:–—-]*(.*)$/i,(m)=>[+m[1],m[4],m[3],!!m[2]]],
+    [/^(dars|mavzu|тема|урок)\s*[-–—]?\s*(\d{1,3})\b[\s.:–—-]*(.*)$/i,(m)=>[+m[2],m[3],m[1],true]],
+    [/^§\s*(\d{1,3})\b[\s.:–—-]*(.*)$/,(m)=>[+m[1],m[2],'§',true]],
+    [/^(\d{1,3})\s*[-–—]?\s*§[\s.:–—-]*(.*)$/,(m)=>[+m[1],m[2],'§',true]],
+  ];
+  const isHead=l=>P.some(([re])=>re.test(l));
+  let best=null;
+  for(const [re,f] of P){const M=new Map();
+    lines.forEach((ln,i)=>{const m=ln.match(re);if(!m)return;let [n,t,w,hy]=f(m);t=clean(t||'');let j=i+1;
+      if(!t&&lines[j]&&!isHead(lines[j])){t=clean(lines[j]);j++}
+      for(let k=0;k<2&&t&&lines[j]&&/^[a-zʻ‘’'(]/.test(lines[j])&&lines[j].length<90&&!isHead(lines[j]);k++,j++)t=(t.endsWith('-')?t.slice(0,-1):t+' ')+clean(lines[j]);
+      const o=M.get(n);if(!o||(!o.t&&t)||(hy&&!o.hy))M.set(n,{n,t,w,hy})});
+    if(M.size>=3&&(!best||M.size>best.size))best=M}
+  // mundarija sahifasi: bir necha qatorli bandlar, oxirida sahifa raqami
+  const toc=[];let buf='';
+  const junk=l=>/^(mundarija|мундарижа|содержание|оглавление)$/i.test(l)||/(https?:|www\.|\b[a-z0-9-]+\.(uz|com|ru|org|net)\b)/i.test(l)||/^\d{1,3}$/.test(l);
+  const TL=tocLines.flatMap(x=>x.trim().split(/(?<=\.\d{1,3})\s+(?=\S)/)).map(l=>l.replace(/^.*?\b[a-z0-9-]+\.(uz|com|ru|org|net)\b[^A-ZА-ЯЎҚҒҲ0-9]*/,'').trim()).filter(l=>l&&!junk(l));
+  TL.forEach((l,i)=>{buf=buf?(/[-‐]$/.test(buf)?buf.replace(/[-‐]$/,'')+l:buf+' '+l):l;const nx=TL[i+1]||'';
+    if(endsNum(l)||(/[.\s]\d{1,3}$/.test(l)&&(!nx||/^[A-ZА-ЯЎҚҒҲʻ‘0-9]/.test(nx)))){const t=clean(buf);if(t.length>2)toc.push(t);buf=''}});
+  if(best&&!(toc.length>best.size*1.5)){const w=[...best.values()][0].w;const lab=n=>w==='§'?`§${n}`:`${n}-${/mavzu|тема/i.test(w)?'mavzu':'dars'}`;
+    return {topics:[...best.values()].sort((a,b)=>a.n-b.n).map(x=>`${lab(x.n)}. ${x.t}`.replace(/\.\s*$/,'')).slice(0,400),how:'PDF matnidan'}}
+  if(toc.length>=3)return {topics:toc.slice(0,400),how:'Mundarija sahifasidan'};
+  return {topics:[],how:''};
+}
+function vPlan(){
+  const gs=groups().filter(g=>!grp||g===grp);
+  if(!gs.length)return `<div class="card"><b>📒 Ish reja</b><p class="small">Avval guruh va oʻquvchi qoʻshing.</p></div>`;
+  let h=`<div class="card"><b>📒 Ish reja</b><div class="small">Har bir guruhga darslik yoki ish reja PDF faylini bir marta tanlang — ichidagi mavzular avtomatik chiqadi. Davomat belgilangan har bir dars kuni guruh keyingi mavzuga oʻtadi. Darsga kelmagan oʻquvchida oʻtkazib yuborgan mavzulari koʻrinadi.</div></div>`;
+  if(plEdit){const e=plEdit,n=e.text.split('\n').filter(x=>x.trim()).length;
+    return h+`<div class="card"><b>${esc(e.g)} — mavzular roʻyxati</b>${e.how?`<div class="small">✅ ${esc(e.how)} ${n} ta mavzu topildi. Tekshirib chiqing: keraksizini oʻchiring, yetishmaganini qoʻshing (har qatorda bitta mavzu).</div>`:`<div class="small">${e.scan?'⚠️ Bu PDF skanerlangan (rasm) — ichidan matn oʻqib boʻlmadi. ':e.fromPdf?'⚠️ PDF ichidan mavzular topilmadi. ':''}Mavzularni har qatorga bittadan yozing yoki nusxalab qoʻying.</div>`}
+      <label class="small">Ish reja nomi<input id="plname" value="${esc(e.name)}" style="width:100%"></label>
+      <label class="small">Mavzular (${n} ta)<textarea id="pltext" rows="14" style="width:100%;font-size:14px">${esc(e.text)}</textarea></label>
+      <label class="small">Qaysi kundan boshlab hisoblansin? (shu kundan keyingi har bir dars — bitta mavzu)<input id="plstart" type="date" value="${esc(e.start)}"></label>
+      <label class="small">Shu kundagi birinchi dars nechanchi mavzudan boshlangan? (oldingi mavzular oʻtilgan hisoblanadi)<input id="plfrom" type="number" min="1" value="${e.from||1}" style="width:90px"></label>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" data-act="plsave">Saqlash</button><button data-act="plcancel">Bekor qilish</button></div></div>`}
+  for(const g of gs){const st=plState(g),SL=plStuds(g);
+    if(!st){h+=`<div class="card"><div class="top"><div><div class="nm">${esc(g)}</div><div class="small">${SL.length} ta oʻquvchi · ish reja biriktirilmagan</div></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="pri" data-act="plpdf" data-v="${esc(g)}" ${plBusy?'disabled':''}>${plBusy===g?'⏳ PDF oʻqilmoqda…':'📄 PDF tanlash'}</button><button data-act="plhand" data-v="${esc(g)}">✍️ Qoʻlda yozish</button></div></div>`;continue}
+    const {p,T,L,next,todayL}=st,done=Math.min(next,T.length),pct=T.length?Math.round(done/T.length*100):0,op=plOpen[g];
+    h+=`<div class="card"><div class="top"><div><div class="nm">${esc(g)}</div><div class="small">📒 ${esc(p.name||'Ish reja')} · ${T.length} ta mavzu · ${SL.length} ta oʻquvchi</div></div></div>
+      <div style="background:var(--line);border-radius:99px;height:10px;margin:10px 0 4px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--ok,#1b7a4b)"></div></div>
+      <div class="small">Oʻtildi: <b>${done}</b> / ${T.length} (${pct}%)</div>
+      ${todayL?`<div style="margin-top:8px">📍 <b>Bugungi mavzu:</b> ${esc(T[todayL.t])}</div>`:''}
+      ${next<T.length?`<div style="margin-top:8px">▶️ <b>${todayL?'Keyingi':'Navbatdagi'} dars mavzusi:</b> ${esc(T[next])}</div>`:`<div style="margin-top:8px">🏁 Ish rejadagi barcha mavzular oʻtildi.</div>`}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button data-act="ploff" data-v="${esc(g)}" data-id="-1">◀ Bir mavzu orqaga</button><button data-act="ploff" data-v="${esc(g)}" data-id="1">Bir mavzu oldinga ▶</button><button data-act="pltog" data-v="${esc(g)}">${op?'Yopish':'📋 Mavzular va oʻquvchilar'}</button></div>`;
+    if(op){
+      const dOf={};L.forEach(x=>{dOf[x.t]=x.d});
+      h+=`<h3 style="margin:14px 0 6px">Mavzular</h3><div class="small" style="margin-bottom:6px">Mavzuni bossangiz — u navbatdagi dars mavzusi qilib belgilanadi.</div>`+T.map((t,i)=>`<div class="res" style="align-items:flex-start;cursor:pointer" data-act="plset" data-v="${esc(g)}" data-id="${i}"><div style="flex:none;width:26px">${i<done?'✅':i===next?'▶️':'⬜'}</div><div style="flex:1"><div>${esc(t)}</div>${dOf[i]?`<div class="small">${dayName(dOf[i])}</div>`:''}</div></div>`).join('');
+      h+=`<h3 style="margin:14px 0 6px">Oʻquvchilar</h3>`+(SL.length?SL.map(s=>{const r=plStu(st,s.id);
+        return `<div class="res" style="align-items:flex-start;flex-direction:column;gap:2px"><div class="nm">${esc(s.name)}</div>
+          <div class="small">✅ ${r.done.length} ta mavzuda qatnashdi${r.last?` · oxirgisi: ${esc(T[r.last.t])}`:''}</div>
+          ${r.miss.length?`<div class="small" style="color:var(--red,#c3302f)">❌ Oʻtkazib yuborgan (${r.miss.length} ta): ${r.miss.map(x=>esc(T[x.t])).join('; ')}</div>`:`<div class="small">Oʻtkazib yuborgan mavzusi yoʻq 👍</div>`}
+          ${next<T.length?`<div class="small">▶️ Navbatdagi: ${esc(T[next])}</div>`:''}</div>`}).join(''):'<div class="small">Bu guruhda oʻquvchi yoʻq.</div>');
+      h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button data-act="pledit" data-v="${esc(g)}">✏️ Mavzularni tahrirlash</button><button data-act="plpdf" data-v="${esc(g)}">📄 Boshqa PDF</button><button class="danger" data-act="pldel" data-v="${esc(g)}">${confirmDel==='pl|'+g?'Rostdan oʻchirilsinmi? Yana bosing':'🗑 Ish rejani oʻchirish'}</button></div>`}
+    h+=`</div>`}
+  return h;
+}
+function plClick(a,b){
+  const g=b.dataset.v;
+  if(a==='plpdf'){window._plG=g;pickFile('plfile');return true}
+  if(a==='plhand'){plEdit={g,name:'Ish reja',text:'',start:today(),from:1};render();return true}
+  if(a==='pledit'){const p=plOf(g);const st=plState(g);plEdit={g,name:p.name,text:(p.topics||[]).join('\n'),start:p.start,from:(p.off||0)+1};render();return true}
+  if(a==='plcancel'){plEdit=null;render();return true}
+  if(a==='plsave'){const e=plEdit,T=$('#pltext').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!T.length){toast('Kamida bitta mavzu yozing');return true}
+    S.plans??={};const start=$('#plstart').value||today(),from=Math.max(1,+$('#plfrom').value||1);
+    const p={name:$('#plname').value.trim()||'Ish reja',topics:T,start,off:0};S.plans[e.g]=p;
+    p.off=Math.min(from-1,T.length);
+    plEdit=null;plOpen[e.g]=true;save();render();toast(`✅ ${T.length} ta mavzu saqlandi`);return true}
+  if(a==='ploff'){const p=plOf(g);p.off=(p.off||0)+ +b.dataset.id;const st=plState(g);if(st.next<0||st.H.length+p.off<0)p.off=-st.H.length;if(st.H.length+p.off>st.T.length)p.off=st.T.length-st.H.length;save();render();return true}
+  if(a==='plset'){const p=plOf(g),held=plHeld(g,p).length;p.off=+b.dataset.id-held;save();render();toast('Navbatdagi mavzu belgilandi');return true}
+  if(a==='pltog'){plOpen[g]=!plOpen[g];render();return true}
+  if(a==='pldel'){if(confirmDel!=='pl|'+g){confirmDel='pl|'+g;render();return true}confirmDel=null;delete S.plans[g];save();render();toast('Ish reja oʻchirildi');return true}
+  return false;
+}
+async function plFile(f){const g=window._plG;if(!f||!g)return;plBusy=g;render();
+  try{const r=await plExtract(f);plEdit={g,name:f.name.replace(/\.pdf$/i,'').replace(/[_]+/g,' '),text:r.topics.join('\n'),start:today(),from:1,how:r.topics.length?r.how:'',scan:r.scan,fromPdf:true}}
+  catch(e){plEdit={g,name:f.name.replace(/\.pdf$/i,''),text:'',start:today(),from:1,fromPdf:true};toast('PDF ni oʻqib boʻlmadi — mavzularni qoʻlda yozing')}
+  plBusy='';render()}
+
 /* ---------- Ko'rinishlar ---------- */
 const TABS=[['davomat','Davomat','<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'],
  ['onlayn','Onlayn','<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8.5l4 1.5-4 1.5z"/>'],
@@ -1387,6 +1504,7 @@ const TABS=[['davomat','Davomat','<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2
  ['xabar','Xabar','<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/>'],
  ['test','Test','<path d="M9 4h6v3H9z"/><path d="M15 5h3v16H6V5h3"/><path d="M9 12l2 2 4-4M9 17h6"/>'],
  ['hisob','Hisob','<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+ ['reja','Reja','<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7M9 8h2"/>'],
  ['oquv','Oʻquvchi','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.2 2.6 3.5 5.5"/>']];
 const PEOPLE='<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.2 2.6 3.5 5.5"/>';
 const GEAR='<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -2220,7 +2338,7 @@ function render(){
   $('#gear').innerHTML=`<svg viewBox="0 0 24 24">${GEAR}</svg>`;$('#gear').classList.toggle('on',tab==='sozlama');
   $('#people').innerHTML=`<svg viewBox="0 0 24 24">${PEOPLE}</svg>`;$('#people').classList.toggle('on',tab==='oquv');
   $('#chips').innerHTML=[null,...gs].map(g=>`<button class="chip ${g===grp?'on':''}" data-act="grp" data-v="${esc(g??'')}">${esc(g??'Hammasi')}</button>`).join('');
-  $('#main').innerHTML=rsnBanner()+{davomat:vAtt,yakun:vEnd,onlayn:vOnlD,faollik:vAct,hisob:vRep,tolov:vPay,test:vTest,vazifa:vHw,yordam:vHelp,oquv:vStudents,sozlama:vSettings,xabar:vMsg}[tab]()+sheet();
+  $('#main').innerHTML=rsnBanner()+{davomat:vAtt,yakun:vEnd,onlayn:vOnlD,faollik:vAct,hisob:vRep,tolov:vPay,test:vTest,vazifa:vHw,yordam:vHelp,oquv:vStudents,sozlama:vSettings,xabar:vMsg,reja:vPlan}[tab]()+sheet();
   if(viewer)setTimeout(renderPdfs,0);
   $('#nav').innerHTML=TABS.map(t=>`<button class="${tab===t[0]?'on':''}" data-act="go" data-v="${t[0]}"><svg viewBox="0 0 24 24">${t[2]}</svg>${t[1]}</button>`).join('');
 }
@@ -2229,6 +2347,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   if(b.classList.contains('ov')&&e.target!==b)return;
   const a=b.dataset.act,id=b.dataset.id,v=b.dataset.v;
+  if(a.startsWith('pl')&&plClick(a,b))return;
   if(a==='go'){tab=v;confirmDel=null;repConfirm=false;render();scrollTo(0,0)}
   else if(a==='grp'){grp=v||null;render()}
   else if(a==='to'){msgTo=v;confirmSend=false;render()}
@@ -2410,6 +2529,7 @@ document.addEventListener('change',e=>{
   if(e.target.id==='hwdue')hwDue=e.target.value;
   if(e.target.id==='hwtime'){const n=normTime(e.target.value);hwTime=n||e.target.value;if(n)e.target.value=n}
   if(e.target.id==='coinMsg'){S.coinMsg=e.target.checked;save()}
+  if(e.target.id==='plfile'){plFile(e.target.files[0]);return}
   if(e.target.id==='file'){const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!Array.isArray(d.students))throw 0;S=Object.assign(blank(),d);save();render();toast('Zaxira tiklandi')}).catch(()=>toast('Fayl notoʻgʻri'))}
 });
 document.addEventListener('submit',async e=>{
