@@ -1453,9 +1453,9 @@ function plEditorV(){const e=plEdit;
   if(e.step===1){const L=plLib();h+=L.length?L.map(x=>`<button class="card wide" style="text-align:left;margin:6px 0;display:block" data-act="plpickb" data-v="${x.id}"><b>📘 ${esc(x.name)}</b><div class="small">${x.topics.length} ta mavzu</div></button>`).join(''):`<div class="small">Avval «📚 Kitoblar» boʻlimida kitob (PDF) qoʻshing.</div>`;
     h+=`<div style="display:flex;gap:8px;margin-top:8px"><button data-act="plcancel">Bekor qilish</button></div>`}
   if(e.step===2){const used=new Set((W?plWk():plD()).filter(p=>p.book===b.id&&p.id!==e.id).flatMap(p=>W?p.ts:[p.t]));
-    h+=`<div class="small">📘 ${esc(b.name)}${W?` · tanlandi: <b>${e.ts.size}</b> ta`:''}</div><div style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px">`+
-      b.topics.map((t,i)=>{const on=e.ts.has(i);return `<div class="res" style="cursor:pointer;align-items:flex-start;${on?'background:var(--soft,#eef3ff)':''}" data-act="plpickt" data-n="${i}"><span style="flex:none;width:26px">${on?(W?'☑️':'🔘'):(W?'⬜':'⚪')}</span><span style="flex:1">${esc(t)}${used.has(i)?'<span class="small"> · oldin rejada boʻlgan</span>':''}</span></div>`}).join('')+`</div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" data-act="plnext" ${e.ts.size?'':'disabled'}>Keyingi: oʻquvchilar ▶</button>${e.id?'':'<button data-act="plback">◀ Kitobni oʻzgartirish</button>'}<button data-act="plcancel">Bekor qilish</button></div>`}
+    h+=`<div class="small">📘 ${esc(b.name)}${W?` · tanlandi: <b id="plcnt">${e.ts.size}</b> ta`:''}</div><div id="pltlist" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px">`+
+      b.topics.map((t,i)=>{const on=e.ts.has(i);return `<div class="res" style="cursor:pointer;align-items:flex-start;${on?'background:var(--soft,#eef3ff)':''}" data-act="plpickt" data-n="${i}"><span class="plic" style="flex:none;width:26px">${on?(W?'☑️':'🔘'):(W?'⬜':'⚪')}</span><span style="flex:1">${esc(t)}${used.has(i)?'<span class="small"> · oldin rejada boʻlgan</span>':''}</span></div>`}).join('')+`</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="plnextb" data-act="plnext" ${e.ts.size?'':'disabled'}>Keyingi: oʻquvchilar ▶</button>${e.id?'':'<button data-act="plback">◀ Kitobni oʻzgartirish</button>'}<button data-act="plcancel">Bekor qilish</button></div>`}
   if(e.step===3){const ts=[...e.ts].sort((a,b)=>a-b);
     h+=`<div class="small">📘 ${esc(b.name)}</div><div style="margin:4px 0 6px">${ts.map(i=>`• ${esc(b.topics[i])}`).join('<br>')}</div>`;
     if(W){const mon=mondayOf(today());h+=`<label class="small">Qaysi hafta?<select id="plweek">${[0,7,14].map(k=>{const m=addDays(mon,k);return `<option value="${m}" ${m===e.week?'selected':''}>${k?k===7?'Keyingi hafta':'2 hafta keyin':'Shu hafta'}: ${plWeekTxt(m)}</option>`}).join('')}</select></label>
@@ -1499,7 +1499,9 @@ function plClick(a,b){
   if(a==='plnew'){const g=grp;plEdit={kind:v,step:plLib().length===1?2:1,book:plLib().length===1?plLib()[0].id:null,ts:new Set(),sel:new Set(g?S.students.filter(s=>s.group===g).map(s=>s.id):[]),date:plDay||today(),week:plW||(new Date().getDay()===0?addDays(mondayOf(today()),7):mondayOf(today())),notify:false,auto:true};render();return true}
   if(a==='plpickb'){e.book=v;e.ts=new Set();e.step=2;render();return true}
   if(a==='plback'){e.step=1;render();return true}
-  if(a==='plpickt'){if(e.kind==='kun')e.ts=new Set([n]);else e.ts.has(n)?e.ts.delete(n):e.ts.add(n);render();return true}
+  if(a==='plpickt'){const W=e.kind!=='kun';if(!W)e.ts=new Set([n]);else e.ts.has(n)?e.ts.delete(n):e.ts.add(n);
+    document.querySelectorAll('#pltlist [data-act=plpickt]').forEach(el=>{const on=e.ts.has(+el.dataset.n);el.style.background=on?'var(--soft,#eef3ff)':'';const ic=el.querySelector('.plic');if(ic)ic.textContent=on?(W?'☑️':'🔘'):(W?'⬜':'⚪')});
+    const c=$('#plcnt');if(c)c.textContent=e.ts.size;const nb=$('#plnextb');if(nb)nb.disabled=!e.ts.size;return true}
   if(a==='plnext'){if(!e.ts.size)return true;e.step=3;render();return true}
   if(a==='plstep2'){e.sel=plSelSet();if(e.kind==='kun'){e.date=$('#pldate').value||e.date;e.notify=$('#plnotify').checked}else{e.week=$('#plweek').value;e.auto=$('#plauto').checked}e.step=2;render();return true}
   if(a==='plgall'){const L=[...document.querySelectorAll(`.plck[data-g="${CSS.escape(v)}"]`)],all=L.every(c=>c.checked);L.forEach(c=>c.checked=!all);b.textContent=all?'Hammasini belgilash':'Belgini olib tashlash';return true}
